@@ -1,0 +1,35 @@
+# Dependencies — reinstall with `composer install` / `npm install`
+/node_modules
+/vendor
+
+# Environment files — never commit real secrets
+.env
+.env.backup
+.env.*.backup
+# NOTE: .env.production is intentionally kept tracked (deploy template used by deploy-to-vps.sh)
+
+# Logs
+/storage/logs/*.log
+
+# Compiled views
+/storage/framework/views/*.php
+
+# Laravel / misc
+/.phpunit.cache
+/public/hot
+/public/storage
+/storage/*.key
+/storage/pail
+.phpactor.json
+.phpunit.result.cache
+Homestead.json
+Homestead.yaml
+auth.json
+npm-debug.log
+yarn-error.log
+.DS_Store
+/.idea
+/.vscode
+
+# NOTE: /public/build is intentionally TRACKED — the VPS deploys pre-built
+# frontend assets and does not need to run `npm run build`.
