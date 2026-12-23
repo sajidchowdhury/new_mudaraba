@@ -1,4 +1,5 @@
 import { Head } from "@inertiajs/react";
+import { route } from "ziggy-js";
 import { Button, Badge } from "@/Components/ui";
 import {
     Layers, TrendingUp, Users, ShieldCheck, Calculator,
@@ -64,7 +65,7 @@ export default function Home({ appName }: HomeProps) {
                                 <p className="text-xs text-gray-400">Profit Management System</p>
                             </div>
                         </div>
-                        <a href="/mudaraba/login">
+                        <a href={route("login")}>
                             <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700">
                                 <span style={{ fontFamily: 'inherit' }}>Login</span>
                                 <ArrowRight className="size-4" />
@@ -110,7 +111,7 @@ export default function Home({ appName }: HomeProps) {
                         </p>
 
                         <div className="mt-10 flex flex-col sm:flex-row gap-4 justify-center">
-                            <a href="/mudaraba/login">
+                            <a href={route("login")}>
                                 <Button size="lg" className="bg-emerald-600 hover:bg-emerald-700">
                                     লগইন করুন
                                     <ArrowRight className="size-4" />
@@ -197,7 +198,7 @@ export default function Home({ appName }: HomeProps) {
                         <p className="text-gray-500 mb-8">
                             লগইন করে শুরু করুন আপনার মুদারাবা প্রফিট ম্যানেজমেন্ট যাত্রা।
                         </p>
-                        <a href="/mudaraba/login">
+                        <a href={route("login")}>
                             <Button size="lg" className="bg-emerald-600 hover:bg-emerald-700">
                                 লগইন করুন
                                 <ArrowRight className="size-4" />
@@ -226,7 +227,7 @@ export default function Home({ appName }: HomeProps) {
                             <div>
                                 <h4 className="text-sm font-semibold text-gray-900 mb-4">সিস্টেম</h4>
                                 <ul className="space-y-2">
-                                    <li><a href="/mudaraba/login" className="text-sm text-gray-500 hover:text-emerald-600 transition-colors">Login</a></li>
+                                    <li><a href={route("login")} className="text-sm text-gray-500 hover:text-emerald-600 transition-colors">Login</a></li>
                                 </ul>
                             </div>
 

@@ -1,0 +1,1 @@
+import"./rolldown-runtime-B0Z9INg1.js";import{D as e,I as t}from"./Button-DZGtlyVD.js";import"./app-C3RN4yIO.js";import{t as n}from"./proxy-CvLgPe_K.js";var r=e();function i({children:e,className:t}){return(0,r.jsx)(n.div,{initial:{opacity:0,y:8},animate:{opacity:1,y:0},transition:{duration:.3,ease:[.16,1,.3,1]},className:t,children:e})}t();export{i as t};

@@ -5,6 +5,7 @@ import { AuthenticatedLayout } from "@/Components/layout";
 import {
     Card, CardContent, CardDescription, CardHeader, CardTitle,
     Button, Badge, Input, Label, Select, Textarea,
+    SelectTrigger, SelectValue, SelectContent, SelectItem,
 } from "@/Components/ui";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/Components/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/Components/ui";

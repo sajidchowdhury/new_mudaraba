@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Link, usePage } from "@inertiajs/react";
 import { router } from "@inertiajs/react";
+import { route } from "ziggy-js";
 import { Menu, Search, Bell, Plus } from "lucide-react";
 import { Button } from "@/Components/ui/Button";
 import { Avatar, AvatarFallback } from "@/Components/ui/Avatar";

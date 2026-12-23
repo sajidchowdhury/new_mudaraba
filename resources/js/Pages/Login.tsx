@@ -1,4 +1,5 @@
 import { Head, useForm } from "@inertiajs/react";
+import { route } from "ziggy-js";
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -70,7 +71,7 @@ export default function Login({ appName }: LoginProps) {
         setData("username", validated.username);
         setData("password", validated.password);
         setData("remember", validated.remember);
-        post("/mudaraba/login", {
+        post(route("login"), {
             preserveScroll: true,
         });
     };

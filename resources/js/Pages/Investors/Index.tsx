@@ -111,7 +111,7 @@ export default function InvestorsIndex({ investors, filters }: Props) {
                                         value={search}
                                         onChange={(e) => setSearch(e.target.value)}
                                         onKeyDown={(e) => e.key === "Enter" && applyFilters()}
-                                        placeholder="Name, reference, or mobile…"
+                                        placeholder="Name, code, reference, or mobile…"
                                         className="pl-10"
                                     />
                                 </div>
@@ -154,6 +154,7 @@ export default function InvestorsIndex({ investors, filters }: Props) {
                             <Table>
                                 <TableHeader>
                                     <TableRow>
+                                        <TableHead>Code</TableHead>
                                         <TableHead>Name</TableHead>
                                         <TableHead>Reference</TableHead>
                                         <TableHead>Mobile</TableHead>
@@ -166,13 +167,18 @@ export default function InvestorsIndex({ investors, filters }: Props) {
                                 <TableBody>
                                     {investors.data.length === 0 ? (
                                         <TableRow>
-                                            <TableCell colSpan={7} className="text-center py-12 text-muted">
+                                            <TableCell colSpan={8} className="text-center py-12 text-muted">
                                                 No investors found. Try adjusting filters or create a new investor.
                                             </TableCell>
                                         </TableRow>
                                     ) : (
                                         investors.data.map((inv) => (
                                             <TableRow key={inv.id}>
+                                                <TableCell>
+                                                    <Link href={route("investors.show", inv.id)} className="inline-flex">
+                                                        <Badge variant="outline" className="font-num">#{inv.investor_code}</Badge>
+                                                    </Link>
+                                                </TableCell>
                                                 <TableCell className="font-medium">
                                                     <Link href={route("investors.show", inv.id)} className="hover:text-primary transition-colors">
                                                         {inv.name}

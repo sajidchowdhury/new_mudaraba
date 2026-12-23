@@ -94,7 +94,7 @@ export default function SectorProfitIndex({ month, monthLabel, grid, totals, isF
         setData("finalize", finalize);
 
         // When finalizing, include retained earnings input
-        const postData: Record<string, unknown> = {
+        const postData: Record<string, any> = {
             profit_month: currentMonth,
             items: items.map(i => ({
                 sector_id: i.sector_id,
