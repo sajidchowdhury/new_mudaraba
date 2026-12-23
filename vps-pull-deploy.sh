@@ -20,7 +20,7 @@
 # =============================================================================
 set -euo pipefail
 
-APP_DIR="/var/www/inventoryos.com/mudaraba"   # <-- adjust if your path differs
+APP_DIR="$(pwd)"   # run this script from inside the app folder (e.g. /var/www/inventoryos.xyz/mudaraba)
 REPO="https://github.com/sajidchowdhury/new_mudaraba.git"
 BRANCH="main"
 
