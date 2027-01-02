@@ -17,7 +17,6 @@ use Throwable;
  *   investors, sectors, directors (+ all three due-ledger pairs)
  *   investment_transactions, sector_investments, director_transactions
  *   monthly_sector_profit, investor_monthly_profit_details, monthly_profit_summary
- *   retained_earnings, retained_earnings_distributions
  *   advance_profit_adjustments (A/B), profit_adjustments
  *   audit_logs (cleared, then one fresh entry recording this reset)
  *
@@ -63,9 +62,6 @@ class ResetBusinessDataCommand extends Command
         'sector_monthly_due', 'sector_due_ledger',
         'director_monthly_due', 'director_due_ledger',
         'monthly_profit_summary', 'monthly_sector_profit',
-
-        // Retained earnings
-        'retained_earnings_distributions', 'retained_earnings',
 
         // Transactions
         'sector_investments', 'investment_transactions', 'director_transactions',
@@ -209,7 +205,7 @@ class ResetBusinessDataCommand extends Command
         $this->info('');
         $this->info('  Cleared:   '.count($tables).' tables (investors, sectors,');
         $this->info('             directors, transactions, ledgers, profits,');
-        $this->info('             retained earnings, adjustments, audit logs)');
+        $this->info('             adjustments, audit logs)');
         $this->info("  Preserved: {$userCount} user(s) with unchanged passwords,");
         $this->info('             plus employees, menus and permissions.');
         $this->info('  All balances and financial parameters are now 0.');
@@ -238,7 +234,7 @@ class ResetBusinessDataCommand extends Command
 
         $this->warn('This will PERMANENTLY DELETE all business data:');
         $this->line('  investors, sectors, directors, transactions, balances,');
-        $this->line('  monthly profits, retained earnings, adjustments, audit logs.');
+        $this->line('  monthly profits, adjustments, audit logs.');
         $this->info('Users, employees, menus and permissions (the login system) are KEPT.');
 
         return $this->confirm('Type yes to continue', false);

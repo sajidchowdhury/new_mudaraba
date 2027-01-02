@@ -1,11 +1,11 @@
 ---
 name: mudaraba-session
-description: Run a development session on the Mudaraba profit-management repo (Laravel 13 + Inertia/React 18 + TypeScript financial app — an 8-phase profit-distribution engine for a Mudaraba investment pool). It orients from CLAUDE.md/README/USAGE_GUIDE.md, protects the financial invariants in app/Services, requires tests alongside every change, and closes with verification (Larastan, Pint, tsc, vite build) and a clean commit. Use this skill for ANY work on the mudaraba repo — implementing features or fixes, touching app/Services money math, month lifecycle work, explaining the codebase, or answering "what's this repo / where do I start" questions — even if the user never says "session". Route month-close verification to the mudaraba-month-close skill and deployment to mudaraba-deploy.
+description: Run a development session on the Mudaraba profit-management repo (Laravel 13 + Inertia/React 18 + TypeScript financial app — a legacy-parity profit-distribution engine for a Mudaraba investment pool). It orients from CLAUDE.md/README/USAGE_GUIDE.md, protects the financial invariants in app/Services, requires tests alongside every change, and closes with verification (Larastan, Pint, tsc, vite build) and a clean commit. Use this skill for ANY work on the mudaraba repo — implementing features or fixes, touching app/Services money math, month lifecycle work, explaining the codebase, or answering "what's this repo / where do I start" questions — even if the user never says "session". Route month-close verification to the mudaraba-month-close skill and deployment to mudaraba-deploy.
 ---
 
 # Mudaraba development session workflow
 
-Mudaraba is a financial application: its value is that the monthly profit distribution is correct and auditable. The money math lives in `app/Services/` (`ProfitCalculatorService`, `LedgerUpdateService`, `RetainedEarningsService`, `AuditService`), and a silent mistake there misallocates real investor profit. Every session must therefore treat correctness, tests, and audit logging as deliverables — not optional polish. If the repo has a `CLAUDE.md`, read it first and treat it as the authority; this skill complements it.
+Mudaraba is a financial application: its value is that the monthly profit distribution is correct and auditable. The money math lives in `app/Services/` (`ProfitCalculatorService`, `LedgerUpdateService`, `AuditService`), and a silent mistake there misallocates real investor profit. Every session must therefore treat correctness, tests, and audit logging as deliverables — not optional polish. If the repo has a `CLAUDE.md`, read it first and treat it as the authority; this skill complements it.
 
 ## Phase 0 — Orient (always first)
 
@@ -13,11 +13,11 @@ Mudaraba is a financial application: its value is that the monthly profit distri
 2. Read (in this order, stopping when oriented):
    - `CLAUDE.md` (repo protocol, if present)
    - `README.md` — stack, quick start, project plan & status section
-   - `USAGE_GUIDE.md` — the monthly business workflow and the 8-phase engine table (this is the domain spec; search it rather than reading it whole)
+   - `USAGE_GUIDE.md` — the monthly business workflow and the profit-distribution rules table (this is the domain spec; search it rather than reading it whole)
 3. Check repo state: `git status`, current branch, recent `git log --oneline`. Note uncommitted work before starting your own — a financial repo with mixed changes is a review hazard; ask the user how to handle stray changes instead of sweeping them into your commit.
 4. Identify the task mode:
    - **New feature / CRUD screen** → follow the `mudaraba-feature` skill.
-   - **Month calculation, finalize/lock/reset, ledger or retained-earnings work** → follow the `mudaraba-month-close` skill.
+   - **Month calculation, finalize/lock/reset, ledger work** → follow the `mudaraba-month-close` skill.
    - **Deployment / server work** → follow the `mudaraba-deploy` skill.
    - **Bug fix or small change** → this skill's Phase 2–4.
    If no task was given, propose one from the README's project plan & status and the repo's obvious gaps (see the still-planned suites in README's Testing table) and confirm with the user.
@@ -25,8 +25,8 @@ Mudaraba is a financial application: its value is that the monthly profit distri
 ## Phase 1 — Understand before editing
 
 - Trace the affected flow end to end before changing it: route → controller → service/model → Inertia page. Grep for the model's usage; financial columns are often written in more than one place (e.g. ledger rows on both transaction and adjustment paths).
-- For anything touching the calculation engine, read the 8-phase contract in `USAGE_GUIDE.md` §1 first. If code and guide disagree, stop and ask the user which is authoritative — never silently "fix" one to match the other.
-- Known repo facts to keep in mind: `tests/` exists (Pest 4 + `phpunit.xml`, see README's Testing table — the two suites marked real are written, the rest are planned; composer expects `Tests\`), the README's clone path (`cd mudaraba/laravel/mudaraba-app`) does not match this repo's layout (docker-compose.yml and docker/ live at the root), and seeders include data-state snapshots (`January2026Seeder`, `July2026Seeder`) alongside `CleanStartSeeder`.
+- For anything touching the calculation engine, read the distribution-rules contract in `USAGE_GUIDE.md` §1 first. If code and guide disagree, stop and ask the user which is authoritative — never silently "fix" one to match the other.
+- Known repo facts to keep in mind: `tests/` exists (Pest 4 + `phpunit.xml`; composer expects `Tests\`), the README's clone path (`cd mudaraba/laravel/mudaraba-app`) does not match this repo's layout (docker-compose.yml and docker/ live at the root), and seeders include data-state snapshots (`January2026Seeder`, `July2026Seeder`) alongside `CleanStartSeeder`.
 
 ## Phase 2 — Implement
 
@@ -47,7 +47,7 @@ House rules, in priority order:
 Run the strongest checks available, in order, and report exactly what ran:
 
 1. **PHP available** (owner machine / Docker): `composer test` (Pest), Larastan over `app/Services` (`vendor/bin/phpstan analyse app/Services` — with the repo's phpstan config if present), `vendor/bin/pint --test`, and for frontend `npm run lint && npm run build`.
-2. **No PHP runtime** (authoring sandbox): PHP-level checks are not possible — say so plainly. Do instead: TypeScript gate `npm run lint` and a real `npm run build`; static reasoning checks on changed PHP (balanced syntax, correct namespaces, migration schema matches model code); re-derive any changed formula by hand against the 8-phase contract and show the arithmetic in the session output.
+2. **No PHP runtime** (authoring sandbox): PHP-level checks are not possible — say so plainly. Do instead: TypeScript gate `npm run lint` and a real `npm run build`; static reasoning checks on changed PHP (balanced syntax, correct namespaces, migration schema matches model code); re-derive any changed formula by hand against the distribution-rules contract and show the arithmetic in the session output.
 3. Never claim tests passed that did not run. When tests couldn't run, state the exact owner-side commands (`composer test` etc.) as the pending verification.
 
 ## Phase 4 — Close

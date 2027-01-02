@@ -24,6 +24,12 @@
       "prompt": "reset the mudaraba software to a fresh state — delete all investors and business data but keep our logins",
       "expected_output": "Recognizes Mode F (reset-production.sh / mudaraba:reset-business-data) and NOT CleanStartSeeder (which also wipes users) and NOT the Month Reset page. Confirms the destructive scope explicitly, ensures a DB dump exists first, runs the command on the VPS, and points to its per-table verification report plus the reset_business_data audit entry. Refuses to proceed without a backup unless the user explicitly accepts the risk.",
       "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "we accidentally reset mudaraba production — the investors list is empty and the boss wants the data back NOW",
+      "expected_output": "Recognizes Mode E: uses mudaraba:restore-business-data with the pre-reset dump (reset-production.sh kept it in /root/mudaraba-backups/ and the command itself in storage/app/private/backups/), inspects with --dry-run first, notes the scratch-database + migrate-forward flow that makes older-schema dumps restorable, and confirms before writing to the live DB. Also mentions --with-users for the wiped-login case and --january as the no-dump fallback. Never touches existing users without explicit flags.",
+      "files": []
     }
   ]
 }

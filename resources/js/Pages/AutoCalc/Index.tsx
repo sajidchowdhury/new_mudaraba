@@ -19,7 +19,6 @@ interface Results {
     investors_skipped: number;
     sectors_processed: number;
     sectors_skipped: number;
-    retained_earnings_set: boolean;
     calculation_run: boolean;
     errors: string[];
     summary?: {
@@ -28,8 +27,6 @@ interface Results {
         total_investment: number;
         total_investor_due: number;
         my_profit: number;
-        my_profit_ratio: number;
-        retained_total: number;
     };
     details_count?: number;
 }
@@ -113,7 +110,7 @@ export default function AutoCalcIndex({ month, flash }: Props) {
                         </CardTitle>
                         <CardDescription>
                             Download an Excel file pre-filled with all investors, sectors, and their current balances.
-                            The file has 4 sheets: Instructions, Investors, Sectors, Retained Earnings.
+                            The file has 3 sheets: Instructions, Investors, Sectors.
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-4">
@@ -160,14 +157,7 @@ export default function AutoCalcIndex({ month, flash }: Props) {
                                 <FileSpreadsheet className="size-5 text-primary mb-2" />
                                 <p className="text-sm font-medium">Sectors sheet</p>
                                 <p className="text-xs text-muted mt-1">
-                                    Fill in "New Allocation", "Estimated Profit" (Z), and "Actual Profit" (X) for each sector.
-                                </p>
-                            </div>
-                            <div className="p-4 rounded-lg border border-border bg-surface-2/50">
-                                <FileSpreadsheet className="size-5 text-primary mb-2" />
-                                <p className="text-sm font-medium">Retained Earnings sheet</p>
-                                <p className="text-xs text-muted mt-1">
-                                    Set "Total Amount" and the investor/M-Y split percentages.
+                                    Fill in "New Allocation", "Disbursed Profit", and "Actual Profit" for each sector.
                                 </p>
                             </div>
                         </div>
@@ -183,7 +173,7 @@ export default function AutoCalcIndex({ month, flash }: Props) {
                         </CardTitle>
                         <CardDescription>
                             Upload the filled Excel file. The system will automatically create all transactions,
-                            run the 8-phase calculation engine, and show you the results.
+                            run the profit distribution, and show you the results.
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
@@ -225,8 +215,8 @@ export default function AutoCalcIndex({ month, flash }: Props) {
                             </CardTitle>
                             <CardDescription>
                                 {results.calculation_run
-                                    ? "8-phase calculation engine completed successfully."
-                                    : "Data uploaded but no calculation run (no sector profits found)."}
+                                    ? "Profit distribution completed successfully."
+                                    : "Data uploaded but no distribution run (no sector profits found)."}
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-6">
@@ -245,11 +235,6 @@ export default function AutoCalcIndex({ month, flash }: Props) {
                                     skipped={results.sectors_skipped}
                                 />
                                 <ResultStat
-                                    icon={TrendingUp}
-                                    label="Retained Earnings"
-                                    value={results.retained_earnings_set ? "Set" : "Not set"}
-                                />
-                                <ResultStat
                                     icon={Zap}
                                     label="Calculation"
                                     value={results.calculation_run ? "Completed" : "Skipped"}
@@ -259,27 +244,26 @@ export default function AutoCalcIndex({ month, flash }: Props) {
                             {/* Calculation summary */}
                             {results.summary && (
                                 <div>
-                                    <h4 className="text-sm font-semibold mb-3">8-Phase Calculation Summary</h4>
+                                    <h4 className="text-sm font-semibold mb-3">Profit Distribution Summary</h4>
                                     <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
                                         <SummaryCard
-                                            label="Total Investment (D181)"
+                                            label="Total Investment"
                                             value={formatBDT(results.summary.total_investment)}
                                             icon={Wallet}
                                         />
                                         <SummaryCard
-                                            label="Total Estimated (Z2)"
+                                            label="Est. Profit"
                                             value={formatBDT(results.summary.total_estimated)}
                                             icon={TrendingUp}
                                         />
                                         <SummaryCard
-                                            label="Total Actual (X2)"
+                                            label="Actual Profit"
                                             value={formatBDT(results.summary.total_actual)}
                                             icon={TrendingUp}
                                         />
                                         <SummaryCard
-                                            label="M/Y Profit (AG184)"
+                                            label="M/Y Profit"
                                             value={formatBDT(results.summary.my_profit)}
-                                            hint={formatPercent(results.summary.my_profit_ratio)}
                                             icon={Zap}
                                         />
                                     </div>

@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
-    'investor_code', 'name', 'reference', 'mobile', 'address',
+    'investor_code', 'name', 'name_as_per_nid', 'category', 'reference', 'mobile', 'address',
     'deed_ratio', 'start_profit_month', 'end_profit_month', 'status',
 ])]
 class Investor extends Model
@@ -19,8 +19,12 @@ class Investor extends Model
 
     protected $casts = [
         'deed_ratio' => 'string',   // whole percent 1–100, stored as string
-        'start_profit_month' => 'date',
-        'end_profit_month' => 'date',
+        // Month boundaries are whole dates ('YYYY-MM-01'); the explicit
+        // format keeps SQLite comparisons correct (a plain 'date' cast
+        // stores 'YYYY-MM-DD 00:00:00', which breaks month-boundary
+        // string comparisons in SQLite).
+        'start_profit_month' => 'date:Y-m-d',
+        'end_profit_month' => 'date:Y-m-d',
     ];
 
     protected static function booted(): void
@@ -109,14 +113,6 @@ class Investor extends Model
     public function profitDueLedger(): HasOne
     {
         return $this->hasOne(InvestorProfitDueLedger::class);
-    }
-
-    /* -------------------------------------------------------
-     * Retained earnings
-     * ----------------------------------------------------- */
-    public function retainedEarningsDistributions(): HasMany
-    {
-        return $this->hasMany(RetainedEarningsDistribution::class)->orderBy('profit_month', 'desc');
     }
 
     /* -------------------------------------------------------

@@ -43,15 +43,19 @@ class ExportController extends Controller
             ->orderBy('profit_month')->get();
 
         $adjustments = ProfitAdjustment::where('investor_id', $investor->id)
-            ->when($request->date_from, fn ($q, $d) => $q->where('transaction_date', '>=', $d))
-            ->when($request->date_to, fn ($q, $d) => $q->where('transaction_date', '<=', $d))
+            ->when($request->date_from, fn ($q, $d) => $q->where('profit_month', '>=', $d))
+            ->when($request->date_to, fn ($q, $d) => $q->where('profit_month', '<=', $d))
             ->orderBy('transaction_date')->get();
+
+        $adjustmentsByMonth = $adjustments
+            ->groupBy(fn (ProfitAdjustment $adj) => $adj->profit_month?->format('Y-m-d') ?? $adj->transaction_date?->format('Y-m-d'))
+            ->map(fn ($group) => (float) $group->sum('amount'));
 
         $pdf = Pdf::loadView('exports.investor-ledger', [
             'investor' => $investor,
             'transactions' => $transactions,
             'profitDetails' => $profitDetails,
-            'adjustments' => $adjustments,
+            'adjustmentsByMonth' => $adjustmentsByMonth,
             'dateFrom' => $request->date_from,
             'dateTo' => $request->date_to,
         ]);
@@ -133,14 +137,8 @@ class ExportController extends Controller
     */
 
     /**
-     * Export the "For Sajid" investor profit grid as Excel.
-     *
-     * Replicates the column layout of the Excel "For Sajid" sheet:
-     *   D = Investment, E = Ratio, Q = Primary Share, N = Actual @100%,
-     *   AF = Deed Tier, AG = Profit Due, AH = Advance Diff,
-     *   AJ = Retained Credit, AK = Net Settlement
-     *
-     * Plus totals row (AG182, AH182, AJ182) and M/Y profit row (AG184, AG186).
+     * Export the month's profit distribution as Excel — the legacy
+     * "Profit Disbursement" report (see InvestmentProfitExport).
      */
     public function investmentProfitExcel(Request $request)
     {
@@ -149,16 +147,15 @@ class ExportController extends Controller
 
         $details = InvestorMonthlyProfitDetail::where('profit_month', $month)
             ->with('investor:id,name,reference,deed_ratio')
-            ->orderByDesc('investment')
+            ->orderBy('investor_id')
             ->get();
 
         $summary = MonthlyProfitSummary::find($month);
 
         $export = new InvestmentProfitExport($details, $summary, $month);
 
-        // Filename matches the Excel sheet naming convention: "For Sajid - July, 2026.xlsx"
         $monthLabel = date('F_Y', strtotime($month));
-        $filename = "For Sajid - {$monthLabel}.xlsx";
+        $filename = "Profit Disbursement - {$monthLabel}.xlsx";
 
         return Excel::download($export, $filename);
     }

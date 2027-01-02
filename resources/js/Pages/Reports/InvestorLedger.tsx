@@ -7,25 +7,19 @@ import {
     Button, Badge, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/Components/ui";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/Components/ui";
-import {
-    ScrollText, Search, Download, TrendingUp, TrendingDown,
-    ArrowUpCircle, ArrowDownCircle, ReceiptText, Wallet,
-} from "lucide-react";
-import { formatBDT, cn } from "@/lib/utils";
-import { toast } from "sonner";
+import { ScrollText, Search, Download, ReceiptText } from "lucide-react";
+import { formatNumber, cn } from "@/lib/utils";
 import { PageTransition } from "@/Components/common";
 
 interface LedgerEntry {
-    date: string;
-    type: string;
-    subtype: string;
-    description: string;
-    amount: number;
-    amount_display: number;
-    is_positive: boolean;
-    remarks: string | null;
-    created_by: string;
-    running_balance: number;
+    month: string;
+    date: string | null;
+    disbursement_profit: number;
+    actual_profit: number;
+    deed_ratio: number;
+    profit_per_deed: number;
+    advance_paid: number;
+    adjustment: number;
 }
 
 interface InvestorOption {
@@ -34,11 +28,14 @@ interface InvestorOption {
 
 interface InvestorInfo {
     id: number; name: string; reference: string | null; deed_ratio: string;
-    opening_balance: number; opening_profit_due: number;
+    opening_balance: number;
 }
 
 interface Summary {
-    total_entries: number; total_inflow: number; total_outflow: number; net_balance: number;
+    total_entries: number;
+    total_advance_paid: number;
+    total_adjustment: number;
+    final_balance: number;
 }
 
 interface Props {
@@ -49,16 +46,6 @@ interface Props {
     filters: { date_from: string | null; date_to: string | null };
     summary: Summary;
 }
-
-const typeBadge = (type: string, subtype: string) => {
-    if (type === "capital") return subtype === "add"
-        ? <Badge variant="success"><ArrowUpCircle className="size-3" /> Add</Badge>
-        : <Badge variant="danger"><ArrowDownCircle className="size-3" /> Withdraw</Badge>;
-    if (type === "profit") return <Badge variant="primary"><ReceiptText className="size-3" /> Profit</Badge>;
-    if (type === "retained") return <Badge variant="accent"><Wallet className="size-3" /> Retained</Badge>;
-    if (type === "adjustment") return <Badge variant="warning"><ScrollText className="size-3" /> {subtype}</Badge>;
-    return <Badge variant="outline">{type}</Badge>;
-};
 
 export default function InvestorLedger({ investors, selectedId, investor, ledger, filters, summary }: Props) {
     const [selectedInvestor, setSelectedInvestor] = useState(selectedId ? String(selectedId) : "");
@@ -85,7 +72,7 @@ export default function InvestorLedger({ investors, selectedId, investor, ledger
                     </div>
                     <div>
                         <h1 className="font-display text-2xl font-bold tracking-tight">Investor Ledger Report</h1>
-                        <p className="text-sm text-muted">Complete transaction timeline with running balance</p>
+                        <p className="text-sm text-muted">Monthly profit distribution with adjustments and final balance</p>
                     </div>
                 </div>
 
@@ -100,18 +87,18 @@ export default function InvestorLedger({ investors, selectedId, investor, ledger
                                     <SelectContent>
                                         {investors.map((inv) => (
                                             <SelectItem key={inv.id} value={String(inv.id)}>
-                                                {inv.name} (Tier {inv.deed_ratio}%)
+                                                {inv.name} (Deed {inv.deed_ratio}%)
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
                                 </Select>
                             </div>
                             <div className="space-y-1.5">
-                                <Label>From Date</Label>
+                                <Label>From Month</Label>
                                 <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="font-num" />
                             </div>
                             <div className="space-y-1.5">
-                                <Label>To Date</Label>
+                                <Label>To Month</Label>
                                 <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="font-num" />
                             </div>
                             <div className="flex items-end">
@@ -123,10 +110,9 @@ export default function InvestorLedger({ investors, selectedId, investor, ledger
                     </CardContent>
                 </Card>
 
-                {/* Summary cards (when investor selected) */}
+                {/* Investor info (when selected) */}
                 {investor && (
                     <>
-                        {/* Investor info */}
                         <Card>
                             <CardContent className="p-6">
                                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -138,138 +124,112 @@ export default function InvestorLedger({ investors, selectedId, investor, ledger
                                             <h2 className="font-display text-xl font-bold">{investor.name}</h2>
                                             <div className="flex items-center gap-2 mt-1">
                                                 <Badge variant={investor.deed_ratio === "100" ? "success" : investor.deed_ratio === "80" ? "warning" : "info"}>
-                                                    Tier {investor.deed_ratio}%
+                                                    Deed {investor.deed_ratio}%
                                                 </Badge>
                                                 {investor.reference && <Badge variant="outline">Ref: {investor.reference}</Badge>}
                                             </div>
                                         </div>
                                     </div>
-                                    <div className="grid grid-cols-2 gap-4">
-                                        <div className="text-right">
-                                            <p className="text-xs text-muted">Opening Capital Balance</p>
-                                            <p className="font-num text-lg font-bold">{formatBDT(investor.opening_balance)}</p>
-                                        </div>
-                                        <div className="text-right">
-                                            <p className="text-xs text-muted">Opening Profit Due</p>
-                                            <p className="font-num text-lg font-bold text-accent">{formatBDT(investor.opening_profit_due)}</p>
-                                        </div>
+                                    <div className="text-right">
+                                        <p className="text-xs text-muted">Capital Balance</p>
+                                        <p className="font-num text-lg font-bold">{formatNumber(investor.opening_balance)}</p>
                                     </div>
                                 </div>
                             </CardContent>
                         </Card>
 
-                        {/* Summary stats */}
-                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                            <Card>
-                                <CardContent className="p-4">
-                                    <div className="size-9 rounded-lg bg-primary-soft flex items-center justify-center">
-                                        <ScrollText className="size-4 text-primary" />
+                        {/* Ledger table — legacy investor report columns */}
+                        <Card>
+                            <CardHeader>
+                                <div className="flex items-center justify-between">
+                                    <div>
+                                        <CardTitle>Profit Ledger</CardTitle>
+                                        <CardDescription>Month-by-month profit distribution and adjustments</CardDescription>
                                     </div>
-                                    <p className="text-xs text-muted mt-3">Total Entries</p>
-                                    <p className="font-num text-lg font-semibold mt-1">{summary.total_entries}</p>
-                                </CardContent>
-                            </Card>
-                            <Card>
-                                <CardContent className="p-4">
-                                    <div className="size-9 rounded-lg bg-success-soft flex items-center justify-center">
-                                        <TrendingUp className="size-4 text-success" />
-                                    </div>
-                                    <p className="text-xs text-muted mt-3">Total Inflow</p>
-                                    <p className="font-num text-lg font-semibold mt-1 text-success">{formatBDT(summary.total_inflow, false)}</p>
-                                </CardContent>
-                            </Card>
-                            <Card>
-                                <CardContent className="p-4">
-                                    <div className="size-9 rounded-lg bg-danger-soft flex items-center justify-center">
-                                        <TrendingDown className="size-4 text-danger" />
-                                    </div>
-                                    <p className="text-xs text-muted mt-3">Total Outflow</p>
-                                    <p className="font-num text-lg font-semibold mt-1 text-danger">{formatBDT(summary.total_outflow, false)}</p>
-                                </CardContent>
-                            </Card>
-                            <Card>
-                                <CardContent className="p-4">
-                                    <div className="size-9 rounded-lg bg-accent-soft flex items-center justify-center">
-                                        <Wallet className="size-4 text-accent" />
-                                    </div>
-                                    <p className="text-xs text-muted mt-3">Net Movement</p>
-                                    <p className={cn("font-num text-lg font-semibold mt-1", summary.net_balance >= 0 ? "text-success" : "text-danger")}>
-                                        {summary.net_balance >= 0 ? "+" : ""}{formatBDT(summary.net_balance, false)}
-                                    </p>
-                                </CardContent>
-                            </Card>
-                        </div>
+                                    <Button variant="outline" size="sm" onClick={() => window.open(route("exports.investor-ledger") + "?investor_id=" + selectedInvestor + (dateFrom ? "&date_from=" + dateFrom : "") + (dateTo ? "&date_to=" + dateTo : ""))}>
+                                        <Download className="size-4" /> Export
+                                    </Button>
+                                </div>
+                            </CardHeader>
+                            <CardContent className="p-0">
+                                <div className="rounded-lg border border-border overflow-x-auto">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>Month</TableHead>
+                                                <TableHead>Date</TableHead>
+                                                <TableHead className="text-right">Disbursement Profit</TableHead>
+                                                <TableHead className="text-right">Actual Profit</TableHead>
+                                                <TableHead className="text-center">Deed %</TableHead>
+                                                <TableHead className="text-right">Profit as per deed %</TableHead>
+                                                <TableHead className="text-right">Advance Paid</TableHead>
+                                                <TableHead className="text-right">Adv. Profit Adjustment</TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {ledger.length === 0 ? (
+                                                <TableRow>
+                                                    <TableCell colSpan={8} className="text-center py-12 text-muted">
+                                                        No profit records found for the selected period.
+                                                    </TableCell>
+                                                </TableRow>
+                                            ) : (
+                                                ledger.map((entry, i) => (
+                                                    <TableRow key={i}>
+                                                        <TableCell className="font-num whitespace-nowrap">{entry.month}</TableCell>
+                                                        <TableCell className="font-num whitespace-nowrap">{entry.date ?? "—"}</TableCell>
+                                                        <TableCell className="text-right font-num">{formatNumber(entry.disbursement_profit)}</TableCell>
+                                                        <TableCell className="text-right font-num">{formatNumber(entry.actual_profit)}</TableCell>
+                                                        <TableCell className="text-center font-num">{formatNumber(entry.deed_ratio)}</TableCell>
+                                                        <TableCell className="text-right font-num">{formatNumber(entry.profit_per_deed)}</TableCell>
+                                                        <TableCell className={cn(
+                                                            "text-right font-num font-medium",
+                                                            entry.advance_paid > 0 ? "text-danger" : entry.advance_paid < 0 ? "text-success" : "text-muted",
+                                                        )}>
+                                                            {formatNumber(entry.advance_paid)}
+                                                        </TableCell>
+                                                        <TableCell className="text-right font-num text-warning">
+                                                            {entry.adjustment !== 0 ? `−${formatNumber(entry.adjustment)}` : "—"}
+                                                        </TableCell>
+                                                    </TableRow>
+                                                ))
+                                            )}
+                                            {ledger.length > 0 && (
+                                                <TableRow className="border-t-2 border-primary/40 bg-primary-soft/20 font-bold">
+                                                    <TableCell colSpan={6}>
+                                                        <div className="flex items-center gap-2">
+                                                            <ReceiptText className="size-4 text-primary" />
+                                                            Final Balance = Σ Advance Paid − Σ Adv. Profit Adjustment
+                                                        </div>
+                                                    </TableCell>
+                                                    <TableCell className="text-right font-num">
+                                                        {formatNumber(summary.total_advance_paid)}
+                                                    </TableCell>
+                                                    <TableCell className="text-right font-num">
+                                                        {summary.total_adjustment !== 0 ? `−${formatNumber(summary.total_adjustment)}` : "—"}
+                                                    </TableCell>
+                                                </TableRow>
+                                            )}
+                                            {ledger.length > 0 && (
+                                                <TableRow className="bg-primary-soft/20 font-bold">
+                                                    <TableCell colSpan={7} className="text-right">Final Balance</TableCell>
+                                                    <TableCell className={cn(
+                                                        "text-right font-num",
+                                                        summary.final_balance >= 0 ? "text-danger" : "text-success",
+                                                    )}>
+                                                        {formatNumber(summary.final_balance)}
+                                                    </TableCell>
+                                                </TableRow>
+                                            )}
+                                        </TableBody>
+                                    </Table>
+                                </div>
+                            </CardContent>
+                        </Card>
                     </>
                 )}
 
-                {/* Ledger table */}
-                {investor ? (
-                    <Card>
-                        <CardHeader>
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <CardTitle>Transaction Timeline</CardTitle>
-                                    <CardDescription>All capital movements, profit distributions, and adjustments</CardDescription>
-                                </div>
-                                <Button variant="outline" size="sm" onClick={() => window.open(route("exports.investor-ledger") + "?investor_id=" + selectedInvestor + (dateFrom ? "&date_from=" + dateFrom : "") + (dateTo ? "&date_to=" + dateTo : ""))}>
-                                    <Download className="size-4" /> Export
-                                </Button>
-                            </div>
-                        </CardHeader>
-                        <CardContent className="p-0">
-                            <div className="rounded-lg border border-border overflow-x-auto">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>Date</TableHead>
-                                            <TableHead>Type</TableHead>
-                                            <TableHead>Description</TableHead>
-                                            <TableHead className="text-right">Inflow</TableHead>
-                                            <TableHead className="text-right">Outflow</TableHead>
-                                            <TableHead className="text-right">Running Balance</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {ledger.length === 0 ? (
-                                            <TableRow>
-                                                <TableCell colSpan={6} className="text-center py-12 text-muted">
-                                                    No transactions found for the selected period.
-                                                </TableCell>
-                                            </TableRow>
-                                        ) : (
-                                            ledger.map((entry, i) => (
-                                                <TableRow key={i}>
-                                                    <TableCell className="font-num whitespace-nowrap">{entry.date}</TableCell>
-                                                    <TableCell>{typeBadge(entry.type, entry.subtype)}</TableCell>
-                                                    <TableCell>
-                                                        <div>
-                                                            <p className="text-sm font-medium">{entry.description}</p>
-                                                            {entry.remarks && (
-                                                                <p className="text-xs text-muted truncate max-w-xs">{entry.remarks}</p>
-                                                            )}
-                                                        </div>
-                                                    </TableCell>
-                                                    <TableCell className="text-right font-num text-success">
-                                                        {entry.is_positive ? formatBDT(entry.amount_display, false) : "—"}
-                                                    </TableCell>
-                                                    <TableCell className="text-right font-num text-danger">
-                                                        {!entry.is_positive ? formatBDT(entry.amount_display, false) : "—"}
-                                                    </TableCell>
-                                                    <TableCell className={cn(
-                                                        "text-right font-num font-bold",
-                                                        entry.running_balance >= 0 ? "text-foreground" : "text-danger",
-                                                    )}>
-                                                        {formatBDT(entry.running_balance, false)}
-                                                    </TableCell>
-                                                </TableRow>
-                                            ))
-                                        )}
-                                    </TableBody>
-                                </Table>
-                            </div>
-                        </CardContent>
-                    </Card>
-                ) : (
+                {!investor && (
                     <Card>
                         <CardContent className="p-12 text-center">
                             <ScrollText className="size-12 text-muted mx-auto mb-4" />

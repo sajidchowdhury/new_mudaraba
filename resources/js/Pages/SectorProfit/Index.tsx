@@ -1,17 +1,17 @@
-import { Head, router, useForm } from "@inertiajs/react";
+import { Head, router, Link } from "@inertiajs/react";
 import { useState, useMemo, useEffect } from "react";
 import { route } from "ziggy-js";
 import { AuthenticatedLayout } from "@/Components/layout";
 import {
     Card, CardContent, CardDescription, CardHeader, CardTitle,
-    Button, Badge, Input, Label,
+    Button, Badge, Input,
 } from "@/Components/ui";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/Components/ui";
 import {
-    TrendingUp, Save, Lock, Calendar, ChevronLeft, ChevronRight,
-    AlertCircle, CheckCircle2, FileEdit,
+    TrendingUp, Lock, Calendar, ChevronLeft, ChevronRight,
+    AlertCircle, CheckCircle2, FileEdit, ReceiptText,
 } from "lucide-react";
-import { formatBDT, cn } from "@/lib/utils";
+import { formatNumber, cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { PageTransition } from "@/Components/common";
 
@@ -32,22 +32,12 @@ interface Props {
     isFinalized: boolean;
     isLocked: boolean;
     canEdit: boolean;
-    retainedEarnings?: {
-        total_amount: number;
-        investor_pct: number;
-        my_pct: number;
-    } | null;
 }
 
-export default function SectorProfitIndex({ month, monthLabel, grid, totals, isFinalized, isLocked, canEdit, retainedEarnings }: Props) {
+export default function SectorProfitIndex({ month, monthLabel, grid, totals, isFinalized, isLocked, canEdit }: Props) {
     // Local state for the grid (allows live editing without round-trips)
     const [items, setItems] = useState<GridItem[]>(grid);
     const [currentMonth, setCurrentMonth] = useState(month);
-
-    // Retained earnings input state (user-configurable per month)
-    const [reTotal, setReTotal] = useState(retainedEarnings?.total_amount?.toString() || "200000");
-    const [reInvestorPct, setReInvestorPct] = useState(retainedEarnings?.investor_pct?.toString() || "71");
-    const [reMyPct, setReMyPct] = useState(retainedEarnings?.my_pct?.toString() || "29");
 
     // Sync when server data changes (e.g. after navigation to a different month)
     useEffect(() => {
@@ -61,20 +51,11 @@ export default function SectorProfitIndex({ month, monthLabel, grid, totals, isF
         return {
             estimated,
             actual,
-            variance: estimated - actual, // Y2 = Z2 - X2
+            advance: estimated - actual, // Adv. Profit = Disbursed − Actual
         };
     }, [items]);
 
-    // Form for saving
-    const { post, processing, setData } = useForm({
-        profit_month: currentMonth,
-        items: items.map(i => ({
-            sector_id: i.sector_id,
-            estimated_profit: i.estimated_profit,
-            actual_profit: i.actual_profit,
-        })),
-        finalize: false,
-    });
+    const [saving, setSaving] = useState(false);
 
     const updateCell = (sectorId: number, field: "estimated_profit" | "actual_profit", value: string) => {
         const numValue = value === "" ? 0 : parseFloat(value) || 0;
@@ -84,17 +65,8 @@ export default function SectorProfitIndex({ month, monthLabel, grid, totals, isF
     };
 
     const handleSave = (finalize: boolean) => {
-        // Update form data before posting
-        setData("profit_month", currentMonth);
-        setData("items", items.map(i => ({
-            sector_id: i.sector_id,
-            estimated_profit: i.estimated_profit,
-            actual_profit: i.actual_profit,
-        })));
-        setData("finalize", finalize);
-
-        // When finalizing, include retained earnings input
-        const postData: Record<string, any> = {
+        setSaving(true);
+        router.post(route("profit.sector.store"), {
             profit_month: currentMonth,
             items: items.map(i => ({
                 sector_id: i.sector_id,
@@ -102,16 +74,9 @@ export default function SectorProfitIndex({ month, monthLabel, grid, totals, isF
                 actual_profit: i.actual_profit,
             })),
             finalize,
-        };
-
-        if (finalize) {
-            postData.retained_earnings_total = parseFloat(reTotal) || 200000;
-            postData.investor_pct = parseFloat(reInvestorPct) || 71;
-            postData.my_pct = parseFloat(reMyPct) || 29;
-        }
-
-        router.post(route("profit.sector.store"), postData, {
+        }, {
             preserveScroll: true,
+            onFinish: () => setSaving(false),
             onSuccess: () => {
                 toast.success(
                     finalize
@@ -132,9 +97,10 @@ export default function SectorProfitIndex({ month, monthLabel, grid, totals, isF
     };
 
     const isReadOnly = isFinalized || isLocked || !canEdit;
+    const monthShort = month.slice(0, 7); // YYYY-MM
 
     return (
-        <AuthenticatedLayout title="Sector Profit Entry">
+        <AuthenticatedLayout title="Sector Profit of Month">
             <Head title={`Sector Profit — ${monthLabel}`} />
 
             <PageTransition><div className="space-y-6">
@@ -145,8 +111,8 @@ export default function SectorProfitIndex({ month, monthLabel, grid, totals, isF
                             <TrendingUp className="size-5 text-primary" />
                         </div>
                         <div>
-                            <h1 className="font-display text-2xl font-bold tracking-tight">Sector Profit Entry</h1>
-                            <p className="text-sm text-muted">Enter estimated and actual profit per sector</p>
+                            <h1 className="font-display text-2xl font-bold tracking-tight">Sector Profit of Month: {monthShort}</h1>
+                            <p className="text-sm text-muted">Enter Disbursed Profit and Actual Profit per sector</p>
                         </div>
                     </div>
 
@@ -183,7 +149,7 @@ export default function SectorProfitIndex({ month, monthLabel, grid, totals, isF
                         <div>
                             <p className="font-medium text-success">This month is finalized</p>
                             <p className="text-sm text-muted">
-                                All sector profits are locked. Use the investor profit page to run the reconciliation.
+                                Profit has been distributed to the eligible investors. Use the Profit Disbursement page to view the report.
                             </p>
                         </div>
                     </div>
@@ -198,32 +164,43 @@ export default function SectorProfitIndex({ month, monthLabel, grid, totals, isF
                     </div>
                 )}
 
-                {/* Excel-like grid */}
+                {/* Sector profit grid */}
                 <Card>
                     <CardHeader>
-                        <CardTitle>Sector Profit Grid</CardTitle>
-                        <CardDescription>
-                            Enter estimated profit (beginning of month) and actual profit (end of month).
-                            Variance = Estimated − Actual. Positive variance means investors were over-paid.
-                        </CardDescription>
+                        <div className="flex items-center justify-between gap-4">
+                            <div>
+                                <CardTitle>Sector Profit Grid</CardTitle>
+                                <CardDescription>
+                                    Enter Disbursed Profit (paid in advance) and Actual Profit (realized) per sector.
+                                </CardDescription>
+                            </div>
+                            <Link href={route("profit.investor.index", { month })}>
+                                <Button variant="outline" size="sm">
+                                    <ReceiptText className="size-4" />
+                                    Profit Disbursement of {monthShort}
+                                </Button>
+                            </Link>
+                        </div>
                     </CardHeader>
                     <CardContent className="p-0">
                         <div className="rounded-lg border border-border overflow-x-auto">
                             <Table>
                                 <TableHeader>
                                     <TableRow>
+                                        <TableHead className="w-10 text-center">Sl</TableHead>
                                         <TableHead className="min-w-[150px] sm:w-[40%]">Sector</TableHead>
-                                        <TableHead className="text-right">Estimated (Z)</TableHead>
-                                        <TableHead className="text-right">Actual (X)</TableHead>
-                                        <TableHead className="text-right">Variance (Y)</TableHead>
+                                        <TableHead className="text-right">Disbursed Profit</TableHead>
+                                        <TableHead className="text-right">Actual Profit</TableHead>
+                                        <TableHead className="text-right">Adv. Profit</TableHead>
                                         <TableHead className="text-center">Status</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {items.map((item) => {
-                                        const variance = (Number(item.estimated_profit) || 0) - (Number(item.actual_profit) || 0);
+                                    {items.map((item, index) => {
+                                        const adv = (Number(item.estimated_profit) || 0) - (Number(item.actual_profit) || 0);
                                         return (
                                             <TableRow key={item.sector_id}>
+                                                <TableCell className="text-center font-num text-muted">{index + 1}</TableCell>
                                                 <TableCell className="font-medium">{item.sector_name}</TableCell>
                                                 <TableCell className="p-2">
                                                     <Input
@@ -251,9 +228,9 @@ export default function SectorProfitIndex({ month, monthLabel, grid, totals, isF
                                                 </TableCell>
                                                 <TableCell className={cn(
                                                     "text-right font-num font-medium",
-                                                    variance > 0 ? "text-danger" : variance < 0 ? "text-success" : "text-muted",
+                                                    adv > 0 ? "text-danger" : adv < 0 ? "text-success" : "text-muted",
                                                 )}>
-                                                    {variance > 0 ? "+" : ""}{formatBDT(variance, false)}
+                                                    {formatNumber(adv)}
                                                 </TableCell>
                                                 <TableCell className="text-center">
                                                     {item.exists ? (
@@ -271,125 +248,24 @@ export default function SectorProfitIndex({ month, monthLabel, grid, totals, isF
                             </Table>
                         </div>
 
-                        {/* Sticky totals row */}
-                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-0 border-t-2 border-primary/30 bg-primary-soft/20">
-                            <div className="p-4 font-display font-bold">TOTALS</div>
+                        {/* Footer totals row */}
+                        <div className="grid grid-cols-3 sm:grid-cols-4 gap-0 border-t-2 border-primary/30 bg-primary-soft/20">
+                            <div className="p-4 font-display font-bold">Total Profit</div>
                             <div className="p-4 text-right font-num font-bold text-lg text-primary">
-                                {formatBDT(liveTotals.estimated)}
+                                {formatNumber(liveTotals.estimated)}
                             </div>
                             <div className="p-4 text-right font-num font-bold text-lg text-success">
-                                {formatBDT(liveTotals.actual)}
+                                {formatNumber(liveTotals.actual)}
                             </div>
                             <div className={cn(
                                 "p-4 text-right font-num font-bold text-lg",
-                                liveTotals.variance > 0 ? "text-danger" : liveTotals.variance < 0 ? "text-success" : "text-muted",
+                                liveTotals.advance > 0 ? "text-danger" : liveTotals.advance < 0 ? "text-success" : "text-muted",
                             )}>
-                                {liveTotals.variance > 0 ? "+" : ""}{formatBDT(liveTotals.variance, false)}
-                            </div>
-                            <div className="p-4 text-center">
-                                <span className="text-xs text-muted">
-                                    Z2 / X2 / Y2
-                                </span>
+                                {formatNumber(liveTotals.advance)}
                             </div>
                         </div>
                     </CardContent>
                 </Card>
-
-                {/* Excel cell reference legend */}
-                <div className="flex items-center gap-4 text-xs text-muted">
-                    <span className="flex items-center gap-1">
-                        <Badge variant="outline" className="font-num">Z</Badge> Estimated Profit
-                    </span>
-                    <span className="flex items-center gap-1">
-                        <Badge variant="outline" className="font-num">X</Badge> Actual Profit
-                    </span>
-                    <span className="flex items-center gap-1">
-                        <Badge variant="outline" className="font-num">Y</Badge> Variance (Z−X)
-                    </span>
-                    <span className="flex items-center gap-1">
-                        <Badge variant="outline" className="font-num">Z2/X2/Y2</Badge> Monthly Totals
-                    </span>
-                </div>
-
-                {/* Retained Earnings input (shown when editing, used on finalize) */}
-                {!isReadOnly && (
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2">
-                                <TrendingUp className="size-5 text-accent" />
-                                Retained Earnings (AI3)
-                            </CardTitle>
-                            <CardDescription>
-                                Enter the retained earnings amount for {monthLabel}. This will be split between investors and M/Y when you finalize the month.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="grid sm:grid-cols-3 gap-4">
-                                <div className="space-y-2">
-                                    <Label htmlFor="re_total">Total Amount (BDT)</Label>
-                                    <Input
-                                        id="re_total"
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
-                                        value={reTotal}
-                                        onChange={(e) => setReTotal(e.target.value)}
-                                        className="font-num text-right"
-                                        placeholder="200000"
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label htmlFor="re_investor_pct">Investor Portion (%)</Label>
-                                    <Input
-                                        id="re_investor_pct"
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
-                                        max="100"
-                                        value={reInvestorPct}
-                                        onChange={(e) => {
-                                            setReInvestorPct(e.target.value);
-                                            setReMyPct(String(100 - (parseFloat(e.target.value) || 0)));
-                                        }}
-                                        className="font-num text-right"
-                                        placeholder="71"
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label htmlFor="re_my_pct">M/Y Portion (%)</Label>
-                                    <Input
-                                        id="re_my_pct"
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
-                                        max="100"
-                                        value={reMyPct}
-                                        onChange={(e) => {
-                                            setReMyPct(e.target.value);
-                                            setReInvestorPct(String(100 - (parseFloat(e.target.value) || 0)));
-                                        }}
-                                        className="font-num text-right"
-                                        placeholder="29"
-                                    />
-                                </div>
-                            </div>
-                            <div className="mt-4 flex flex-wrap gap-4 text-sm">
-                                <span className="flex items-center gap-1">
-                                    <Badge variant="outline" className="font-num">AJ4</Badge>
-                                    Investor portion: <span className="font-num font-bold text-primary">
-                                        {formatBDT((parseFloat(reTotal) || 0) * (parseFloat(reInvestorPct) || 0) / 100)}
-                                    </span>
-                                </span>
-                                <span className="flex items-center gap-1">
-                                    <Badge variant="outline" className="font-num">AK4</Badge>
-                                    M/Y portion: <span className="font-num font-bold text-accent">
-                                        {formatBDT((parseFloat(reTotal) || 0) * (parseFloat(reMyPct) || 0) / 100)}
-                                    </span>
-                                </span>
-                            </div>
-                        </CardContent>
-                    </Card>
-                )}
 
                 {/* Action buttons */}
                 {!isReadOnly && (
@@ -397,16 +273,16 @@ export default function SectorProfitIndex({ month, monthLabel, grid, totals, isF
                         <Button
                             variant="outline"
                             onClick={() => handleSave(false)}
-                            disabled={processing}
+                            disabled={saving}
                         >
                             <FileEdit className="size-4" />
                             Save as Draft
                         </Button>
                         <Button
                             onClick={() => handleSave(true)}
-                            disabled={processing}
+                            disabled={saving}
                         >
-                            {processing ? (
+                            {saving ? (
                                 <>
                                     <span className="size-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
                                     Saving…

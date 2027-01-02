@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['name', 'mobile', 'address', 'status'])]
+#[Fillable(['name', 'sector_code', 'mobile', 'address', 'status'])]
 class Sector extends Model
 {
     use HasFactory, SoftDeletes;

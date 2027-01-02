@@ -6,11 +6,11 @@ use App\Exports\OpeningBalanceTemplateExport;
 use App\Models\Director;
 use App\Models\DirectorDueLedger;
 use App\Models\Investor;
-use App\Models\InvestorDueLedger;
 use App\Models\InvestorProfitDueLedger;
 use App\Models\Sector;
 use App\Models\SectorDueLedger;
 use App\Models\SectorProfitDueLedger;
+use App\Services\OpeningBalanceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +22,10 @@ use PhpOffice\PhpSpreadsheet\IOFactory;
 
 class OpeningBalanceController extends Controller
 {
+    public function __construct(
+        private readonly OpeningBalanceService $openingBalanceService,
+    ) {}
+
     /**
      * Display the opening balances page — M/Y, Investor, and Sector in one place.
      */
@@ -125,9 +129,15 @@ class OpeningBalanceController extends Controller
 
         DB::transaction(function () use ($items) {
             foreach ($items as $item) {
-                InvestorDueLedger::updateOrCreate(
-                    ['investor_id' => $item['id']],
-                    ['due' => (float) $item['capital_due'], 'updated_at' => now()],
+                // Capital is reconciled through a balancing investment
+                // transaction so the profit-distribution engine (which reads
+                // investment_transactions, not the ledger) sees it.
+                $investor = Investor::find($item['id']);
+                $this->openingBalanceService->reconcileInvestorCapital(
+                    $investor,
+                    (float) $item['capital_due'],
+                    null,
+                    auth()->id(),
                 );
 
                 if (isset($item['profit_due']) && (float) $item['profit_due'] !== 0.0) {
@@ -268,10 +278,17 @@ class OpeningBalanceController extends Controller
 
             DB::transaction(function () use ($updates, &$results) {
                 foreach ($updates as $investorId => $data) {
+                    $investor = Investor::find($investorId);
+
                     if ($data['capital'] !== null) {
-                        InvestorDueLedger::updateOrCreate(
-                            ['investor_id' => $investorId],
-                            ['due' => $data['capital'], 'updated_at' => now()],
+                        // Capital is reconciled through a balancing investment
+                        // transaction so the profit-distribution engine (which
+                        // reads investment_transactions, not the ledger) sees it.
+                        $this->openingBalanceService->reconcileInvestorCapital(
+                            $investor,
+                            (float) $data['capital'],
+                            null,
+                            auth()->id(),
                         );
                         $results['total_capital'] += $data['capital'];
                     }

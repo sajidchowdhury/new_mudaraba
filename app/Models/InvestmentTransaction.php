@@ -22,8 +22,12 @@ class InvestmentTransaction extends Model
     protected $casts = [
         'amount' => 'decimal:2',
         'type' => InvestmentType::class,
-        'transaction_month' => 'date',
-        'transaction_date' => 'date',
+        // Whole-month / whole-day values ('YYYY-MM-DD'); the explicit
+        // format keeps SQLite comparisons correct (a plain 'date' cast
+        // stores 'YYYY-MM-DD 00:00:00', which breaks month-boundary
+        // string comparisons in SQLite — e.g. the tillMonth scope).
+        'transaction_month' => 'date:Y-m-d',
+        'transaction_date' => 'date:Y-m-d',
         'batch_uuid' => 'string',
     ];
 

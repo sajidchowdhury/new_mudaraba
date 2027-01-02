@@ -8,7 +8,7 @@ export function Footer() {
             role="contentinfo"
         >
             <div className="mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted">
-                <p>© {year} Mudaraba Profit Management · v0.2.0 · Phase 0</p>
+                <p>© {year} Mudaraba Profit Management · v2.0.0</p>
                 <p className="flex items-center gap-1.5">
                     Built with Laravel + Inertia + React
                     <Heart className="size-3 fill-primary text-primary" />

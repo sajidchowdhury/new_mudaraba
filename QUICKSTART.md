@@ -79,6 +79,41 @@ docker compose exec app php artisan key:generate --force
 docker compose restart app
 ```
 
+**502 Bad Gateway** — nginx is up, but the `app` (PHP-FPM) container is down
+or crash-looping, so nginx has no upstream. Find the real error:
+
+```bash
+docker compose ps          # app should be "Up"; "Restarting" = crash loop
+docker compose logs app    # the failing step prints an "[mudaraba] !!!" banner
+```
+
+Since 2027-01-02 the entrypoint is best-effort: a failed composer install,
+migration or seed never kills the container — php-fpm still starts, so the
+site shows Laravel's real error page (and `docker compose logs app` names
+the step) instead of an opaque 502. If the app container is still
+restarting, `docker compose logs app` shows exactly which step fails — fix
+that, then `docker compose up -d --build`. Remember the entrypoint is
+baked into the image (`docker/php/entrypoint.sh`), so changing it requires
+a rebuild (`--build`), not just a restart.
+
+**Lost business data / empty investors list** — the first-run auto-seed
+could TRUNCATE a populated database when `storage/app/.seeded` was missing
+(e.g. a fresh clone paired with an existing Docker volume). That path is
+guarded now (see `DatabaseSeeder`), but if your data was already wiped,
+restore the December 2026 master data (163 investors, 16 sectors, 161
+investment + 15 sector transactions, BDT 165,483,500 reconciled):
+
+```bash
+docker compose exec app php artisan mudaraba:restore-business-data --december --dry-run   # inspect first
+docker compose exec app php artisan mudaraba:restore-business-data --december              # restore
+```
+
+It takes its own safety backup first, never overwrites existing rows,
+repairs the `E0001` login and the sidebar menus, and prints a before/after
+table report. For login problems alone, `php artisan
+mudaraba:ensure-superadmin --activate` is enough (never touches business
+data).
+
 **Postgres not reachable after 30 tries** — `docker compose logs postgres`;
 if the healthcheck fails repeatedly, `make reset` wipes the DB volume and
 starts over.

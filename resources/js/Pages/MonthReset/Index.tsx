@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import {
     Trash2, AlertCircle, Lock, CheckCircle2, TrendingUp, FileSpreadsheet,
 } from "lucide-react";
-import { formatBDT, formatPercent, cn } from "@/lib/utils";
+import { formatBDT, cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { PageTransition } from "@/Components/common";
 
@@ -21,10 +21,8 @@ interface MonthData {
     total_estimated: number;
     total_actual: number;
     my_profit: number;
-    my_profit_ratio: number;
     investor_count: number;
     sector_count: number;
-    has_retained_earnings: boolean;
     is_locked: boolean;
     can_delete: boolean;
 }
@@ -86,7 +84,7 @@ export default function MonthResetIndex({ months, flash }: Props) {
                     <div>
                         <h1 className="font-display text-2xl font-bold tracking-tight">Reset Month Calculation</h1>
                         <p className="text-sm text-muted">
-                            Delete a month's entire calculation (profit details, summary, retained earnings) and roll back all ledger entries
+                            Delete a month's entire calculation (profit details, summary) and roll back all ledger entries
                         </p>
                     </div>
                 </div>
@@ -100,8 +98,8 @@ export default function MonthResetIndex({ months, flash }: Props) {
                                 <p className="text-sm font-medium text-danger">Destructive operation — read carefully</p>
                                 <p className="text-xs text-muted">
                                     Deleting a month's calculation will: (1) reverse ALL ledger changes for that month,
-                                    (2) delete investor profit details, (3) delete the monthly summary, (4) delete retained earnings,
-                                    (5) reset sector profits back to "draft" status. The investor investments and sector allocations
+                                    (2) delete investor profit details, (3) delete the monthly summary,
+                                    (4) reset sector profits back to "draft" status. The investor investments and sector allocations
                                     are <strong>NOT</strong> deleted — only the calculation results are removed.
                                     You can re-run the calculation by finalizing the month again.
                                 </p>
@@ -153,12 +151,11 @@ export default function MonthResetIndex({ months, flash }: Props) {
                                         <TableRow>
                                             <TableHead>Month</TableHead>
                                             <TableHead>Status</TableHead>
-                                            <TableHead className="text-right">Z2 (Estimated)</TableHead>
-                                            <TableHead className="text-right">X2 (Actual)</TableHead>
+                                            <TableHead className="text-right">Est. Profit</TableHead>
+                                            <TableHead className="text-right">Actual Profit</TableHead>
                                             <TableHead className="text-right">M/Y Profit</TableHead>
                                             <TableHead className="text-center">Investors</TableHead>
                                             <TableHead className="text-center">Sectors</TableHead>
-                                            <TableHead className="text-center">Retained Earnings</TableHead>
                                             <TableHead className="text-center">Action</TableHead>
                                         </TableRow>
                                     </TableHeader>
@@ -179,13 +176,9 @@ export default function MonthResetIndex({ months, flash }: Props) {
                                                 <TableCell className="text-right font-num">{formatBDT(m.total_actual, false)}</TableCell>
                                                 <TableCell className="text-right font-num font-medium">
                                                     {formatBDT(m.my_profit, false)}
-                                                    <div className="text-[10px] text-muted">{formatPercent(m.my_profit_ratio)}</div>
                                                 </TableCell>
                                                 <TableCell className="text-center">{m.investor_count}</TableCell>
                                                 <TableCell className="text-center">{m.sector_count}</TableCell>
-                                                <TableCell className="text-center">
-                                                    {m.has_retained_earnings ? <CheckCircle2 className="size-4 text-success inline" /> : "—"}
-                                                </TableCell>
                                                 <TableCell>
                                                     {m.can_delete ? (
                                                         <div className="space-y-2">
@@ -237,11 +230,10 @@ export default function MonthResetIndex({ months, flash }: Props) {
                         <CardContent>
                             <ul className="space-y-2 text-sm">
                                 <li>• Investor monthly profit details (all 150+ rows)</li>
-                                <li>• Monthly profit summary (Z2, X2, AG184, etc.)</li>
-                                <li>• Retained earnings + distributions for the month</li>
-                                <li>• Sector profit due ledger entries (Y2 variance)</li>
-                                <li>• Investor profit due ledger entries (AH)</li>
-                                <li>• M/Y due ledger entry (AG184)</li>
+                                <li>• Monthly profit summary</li>
+                                <li>• Sector profit due ledger entries (Adv. Profit)</li>
+                                <li>• Investor profit due ledger entries (Advance Paid)</li>
+                                <li>• M/Y due ledger entry</li>
                                 <li>• Sector profits reset to "draft" status</li>
                             </ul>
                         </CardContent>

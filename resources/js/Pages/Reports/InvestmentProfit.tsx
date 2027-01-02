@@ -8,11 +8,9 @@ import {
 } from "@/Components/ui";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/Components/ui";
 import {
-    DollarSign, ChevronLeft, ChevronRight, Calendar, Download,
-    TrendingUp, Users, ReceiptText, Crown,
+    DollarSign, ChevronLeft, ChevronRight, Calendar, Download, Users,
 } from "lucide-react";
-import { formatBDT, formatPercent, cn } from "@/lib/utils";
-import { toast } from "sonner";
+import { formatNumber, cn } from "@/lib/utils";
 import { PageTransition } from "@/Components/common";
 
 interface GridItem {
@@ -20,26 +18,22 @@ interface GridItem {
     name: string;
     reference: string | null;
     deed_ratio: string;
-    investment: number;
-    investment_ratio: number;
-    primary_profit_share: number;
-    actual_profit_due: number;
-    advance_difference: number;
-    retained_credit: number;
-    net_settlement: number;
-    profit_ratio: number;
-    has_detail: boolean;
+    investment: number;           // Inv (c)
+    investment_ratio: number;     // Inv Ratio (d)
+    primary_profit_share: number; // Disbursement Profit (e)
+    actual_profit_at_full: number; // Actual Profit (f)
+    actual_profit_due: number;    // Profit as per deed % (h)
+    advance_difference: number;   // Advance Paid (i)
 }
 
 interface Totals {
-    investment: number;
-    profit_due: number;
-    advance_diff: number;
-    retained: number;
+    investment: number;      // C
+    total_estimated: number; // a
+    total_actual: number;    // b
+    profit_due: number;      // Σ h
+    advance_diff: number;    // Σ i
+    my_profit: number;       // M/Y
     investor_count: number;
-    my_profit: number;
-    my_profit_ratio: number;
-    total_actual: number;
 }
 
 interface Props {
@@ -50,12 +44,6 @@ interface Props {
     tierFilter: string;
     hasData: boolean;
 }
-
-const tierBadge = (ratio: string) => {
-    if (ratio === "100") return <Badge variant="success">100%</Badge>;
-    if (ratio === "80") return <Badge variant="warning">80%</Badge>;
-    return <Badge variant="info">60%</Badge>;
-};
 
 export default function InvestmentProfit({ month, monthLabel, grid, totals, tierFilter, hasData }: Props) {
     const [tier, setTier] = useState(tierFilter ?? "all");
@@ -71,6 +59,8 @@ export default function InvestmentProfit({ month, monthLabel, grid, totals, tier
         router.get(route("reports.investment-profit"), { month, tier }, { preserveScroll: true, preserveState: true });
     };
 
+    const sumRatio = grid.reduce((sum, item) => sum + item.investment_ratio, 0);
+
     return (
         <AuthenticatedLayout title="Investment Profit Report">
             <Head title={`Investment Profit — ${monthLabel}`} />
@@ -84,7 +74,7 @@ export default function InvestmentProfit({ month, monthLabel, grid, totals, tier
                         </div>
                         <div>
                             <h1 className="font-display text-2xl font-bold tracking-tight">Investment Profit Report</h1>
-                            <p className="text-sm text-muted">Cross-investor comparative view</p>
+                            <p className="text-sm text-muted">Profit Disbursement — {monthLabel}</p>
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -101,52 +91,46 @@ export default function InvestmentProfit({ month, monthLabel, grid, totals, tier
                     </div>
                 </div>
 
-                {/* Summary cards */}
+                {/* Totals cards */}
                 {hasData && (
-                    <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                         <Card><CardContent className="p-4">
                             <div className="size-9 rounded-lg bg-primary-soft flex items-center justify-center"><Users className="size-4 text-primary" /></div>
-                            <p className="text-xs text-muted mt-3">Total Investment</p>
-                            <p className="font-num text-lg font-semibold mt-1">{formatBDT(totals.investment)}</p>
+                            <p className="text-xs text-muted mt-3">Total Investment (C)</p>
+                            <p className="font-num text-lg font-semibold mt-1">{formatNumber(totals.investment)}</p>
                             <p className="text-[10px] text-muted">{totals.investor_count} investors</p>
                         </CardContent></Card>
                         <Card><CardContent className="p-4">
-                            <div className="size-9 rounded-lg bg-success-soft flex items-center justify-center"><TrendingUp className="size-4 text-success" /></div>
-                            <p className="text-xs text-muted mt-3">Total Actual (X2)</p>
-                            <p className="font-num text-lg font-semibold mt-1">{formatBDT(totals.total_actual)}</p>
+                            <div className="size-9 rounded-lg bg-success-soft flex items-center justify-center"><DollarSign className="size-4 text-success" /></div>
+                            <p className="text-xs text-muted mt-3">Est. Profit (a)</p>
+                            <p className="font-num text-lg font-semibold mt-1">{formatNumber(totals.total_estimated)}</p>
                         </CardContent></Card>
                         <Card><CardContent className="p-4">
-                            <div className="size-9 rounded-lg bg-accent-soft flex items-center justify-center"><ReceiptText className="size-4 text-accent" /></div>
-                            <p className="text-xs text-muted mt-3">Investor Profit Due</p>
-                            <p className="font-num text-lg font-semibold mt-1 text-success">{formatBDT(totals.profit_due, false)}</p>
+                            <div className="size-9 rounded-lg bg-accent-soft flex items-center justify-center"><DollarSign className="size-4 text-accent" /></div>
+                            <p className="text-xs text-muted mt-3">Actual Profit (b)</p>
+                            <p className="font-num text-lg font-semibold mt-1">{formatNumber(totals.total_actual)}</p>
                         </CardContent></Card>
                         <Card><CardContent className="p-4">
-                            <div className="size-9 rounded-lg bg-info-soft flex items-center justify-center"><Crown className="size-4 text-info" /></div>
-                            <p className="text-xs text-muted mt-3">M/Y Profit (AG184)</p>
-                            <p className="font-num text-lg font-semibold mt-1 text-accent">{formatBDT(totals.my_profit, false)}</p>
-                            <p className="text-[10px] text-muted">{formatPercent(totals.my_profit_ratio)} ratio</p>
-                        </CardContent></Card>
-                        <Card><CardContent className="p-4">
-                            <div className="size-9 rounded-lg bg-warning-soft flex items-center justify-center"><DollarSign className="size-4 text-warning" /></div>
-                            <p className="text-xs text-muted mt-3">Retained Credit</p>
-                            <p className="font-num text-lg font-semibold mt-1 text-warning">{formatBDT(totals.retained, false)}</p>
+                            <div className="size-9 rounded-lg bg-warning-soft flex items-center justify-center"><Users className="size-4 text-warning" /></div>
+                            <p className="text-xs text-muted mt-3">M/Y Profit</p>
+                            <p className="font-num text-lg font-semibold mt-1">{formatNumber(totals.my_profit)}</p>
                         </CardContent></Card>
                     </div>
                 )}
 
                 {/* Tier filter + export */}
-                <Card>
+                <Card className="print:hidden">
                     <CardContent className="p-4">
                         <div className="flex items-center justify-between gap-4">
                             <div className="flex items-center gap-3">
-                                <span className="text-sm font-medium">Filter by Tier:</span>
+                                <span className="text-sm font-medium">Filter by Deed %:</span>
                                 <Select value={tier} onValueChange={setTier}>
                                     <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="all">All tiers</SelectItem>
-                                        <SelectItem value="100">Tier 100%</SelectItem>
-                                        <SelectItem value="80">Tier 80%</SelectItem>
-                                        <SelectItem value="60">Tier 60%</SelectItem>
+                                        <SelectItem value="all">All</SelectItem>
+                                        <SelectItem value="100">100%</SelectItem>
+                                        <SelectItem value="80">80%</SelectItem>
+                                        <SelectItem value="60">60%</SelectItem>
                                     </SelectContent>
                                 </Select>
                                 <Button variant="outline" size="sm" onClick={applyTier}>Apply</Button>
@@ -158,12 +142,12 @@ export default function InvestmentProfit({ month, monthLabel, grid, totals, tier
                     </CardContent>
                 </Card>
 
-                {/* Comparative table */}
+                {/* Report table — same columns as the Profit Disbursement page */}
                 <Card>
                     <CardHeader>
                         <CardTitle>Investor Comparison — {monthLabel}</CardTitle>
                         <CardDescription>
-                            {hasData ? `${grid.length} investors sorted by investment (largest first)` : "No profit calculation for this month"}
+                            {hasData ? `${grid.length} investors ordered by Sl` : "No profit calculation for this month"}
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="p-0">
@@ -171,48 +155,46 @@ export default function InvestmentProfit({ month, monthLabel, grid, totals, tier
                             <Table>
                                 <TableHeader>
                                     <TableRow>
+                                        <TableHead className="w-10 text-center">Sl</TableHead>
                                         <TableHead className="sticky left-0 bg-surface-2 z-10">Investor</TableHead>
-                                        <TableHead className="text-center">Tier</TableHead>
-                                        <TableHead className="text-right">Investment (D)</TableHead>
-                                        <TableHead className="text-right">Ratio (E)</TableHead>
-                                        <TableHead className="text-right">Primary (Q)</TableHead>
-                                        <TableHead className="text-right">Profit Due (AG)</TableHead>
-                                        <TableHead className="text-right">Profit Ratio</TableHead>
-                                        <TableHead className="text-right">Advance Diff (AH)</TableHead>
-                                        <TableHead className="text-right">Retained (AJ)</TableHead>
-                                        <TableHead className="text-right">Net (AK)</TableHead>
+                                        <TableHead className="text-right">Disbursement Profit</TableHead>
+                                        <TableHead className="text-right">Actual Profit</TableHead>
+                                        <TableHead className="text-center">Deed %</TableHead>
+                                        <TableHead className="text-right">Profit as per deed %</TableHead>
+                                        <TableHead className="text-right">Advance Paid</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
                                     {!hasData || grid.length === 0 ? (
                                         <TableRow>
-                                            <TableCell colSpan={10} className="text-center py-12 text-muted">
-                                                {hasData ? "No investors match the selected tier filter." : `No profit calculation for ${monthLabel}. Finalize sector profits first.`}
+                                            <TableCell colSpan={7} className="text-center py-12 text-muted">
+                                                {hasData ? "No investors match the selected Deed % filter." : `No profit calculation for ${monthLabel}. Finalize sector profits first.`}
                                             </TableCell>
                                         </TableRow>
                                     ) : (
-                                        grid.map((item) => (
+                                        grid.map((item, i) => (
                                             <TableRow key={item.investor_id}>
-                                                <TableCell className="sticky left-0 bg-surface z-10 font-medium">
+                                                <TableCell className="text-center font-num text-muted">{i + 1}</TableCell>
+                                                <TableCell className="sticky left-0 bg-surface z-10">
                                                     <div className="flex items-center gap-2">
-                                                        <span>{item.name}</span>
-                                                        {item.reference && <Badge variant="outline" className="text-[10px]">{item.reference}</Badge>}
+                                                        <span className="font-medium">{item.name}</span>
+                                                        {item.reference && <Badge variant="outline" className="text-[10px]">({item.reference})</Badge>}
+                                                    </div>
+                                                    <div className="text-[11px] text-muted font-num leading-tight">
+                                                        Inv (c) = {formatNumber(item.investment)}
+                                                        <br />
+                                                        Inv Ratio (d) = {item.investment_ratio.toFixed(6)}
                                                     </div>
                                                 </TableCell>
-                                                <TableCell className="text-center">{tierBadge(item.deed_ratio)}</TableCell>
-                                                <TableCell className="text-right font-num">{formatBDT(item.investment, false)}</TableCell>
-                                                <TableCell className="text-right font-num text-muted">{formatPercent(item.investment_ratio * 100, 4)}</TableCell>
-                                                <TableCell className="text-right font-num">{formatBDT(item.primary_profit_share, false)}</TableCell>
-                                                <TableCell className="text-right font-num text-success">{formatBDT(item.actual_profit_due, false)}</TableCell>
-                                                <TableCell className="text-right font-num">
-                                                    {item.profit_ratio > 0 ? <Badge variant={item.deed_ratio === "100" ? "success" : item.deed_ratio === "80" ? "warning" : "info"}>{formatPercent(item.profit_ratio)}</Badge> : "—"}
-                                                </TableCell>
-                                                <TableCell className={cn("text-right font-num font-medium", item.advance_difference > 0 ? "text-danger" : item.advance_difference < 0 ? "text-success" : "text-muted")}>
-                                                    {item.advance_difference > 0 ? "+" : ""}{formatBDT(item.advance_difference, false)}
-                                                </TableCell>
-                                                <TableCell className="text-right font-num text-accent">{formatBDT(item.retained_credit, false)}</TableCell>
-                                                <TableCell className={cn("text-right font-num font-bold", item.net_settlement > 0 ? "text-danger" : item.net_settlement < 0 ? "text-success" : "text-muted")}>
-                                                    {item.net_settlement > 0 ? "+" : ""}{formatBDT(item.net_settlement, false)}
+                                                <TableCell className="text-right font-num">{formatNumber(item.primary_profit_share)}</TableCell>
+                                                <TableCell className="text-right font-num">{formatNumber(item.actual_profit_at_full)}</TableCell>
+                                                <TableCell className="text-center font-num">{formatNumber(Number(item.deed_ratio))}</TableCell>
+                                                <TableCell className="text-right font-num">{formatNumber(item.actual_profit_due)}</TableCell>
+                                                <TableCell className={cn(
+                                                    "text-right font-num font-medium",
+                                                    item.advance_difference > 0 ? "text-danger" : item.advance_difference < 0 ? "text-success" : "text-muted",
+                                                )}>
+                                                    {formatNumber(item.advance_difference)}
                                                 </TableCell>
                                             </TableRow>
                                         ))
@@ -224,22 +206,19 @@ export default function InvestmentProfit({ month, monthLabel, grid, totals, tier
                         {/* Totals row */}
                         {hasData && grid.length > 0 && (
                             <div className="border-t-2 border-primary/30 bg-primary-soft/20">
-                                <div className="grid grid-cols-[minmax(180px,1fr)_60px_repeat(8,minmax(120px,1fr))] gap-0">
-                                    <div className="p-4 font-display font-bold">TOTALS ({totals.investor_count})</div>
-                                    <div className="p-4"></div>
-                                    <div className="p-4 text-right font-num font-bold">{formatBDT(totals.investment, false)}</div>
-                                    <div className="p-4 text-right font-num font-bold text-muted">100%</div>
-                                    <div className="p-4 text-right font-num font-bold text-muted">—</div>
-                                    <div className="p-4 text-right font-num font-bold text-success">{formatBDT(totals.profit_due, false)}</div>
-                                    <div className="p-4 text-right font-num font-bold text-muted">AG182</div>
-                                    <div className="p-4 text-right font-num font-bold text-muted">—</div>
-                                    <div className="p-4 text-right font-num font-bold text-accent">{formatBDT(totals.retained, false)}</div>
-                                    <div className="p-4 text-right font-num font-bold text-primary">{formatBDT(totals.my_profit, false)}</div>
-                                </div>
-                                <div className="px-4 py-2 border-t border-border/50 text-xs text-muted">
-                                    M/Y Profit Ratio (AG186): <span className="font-num font-bold text-accent">{formatPercent(totals.my_profit_ratio)}</span>
-                                    {" · "}
-                                    Total Actual (X2): <span className="font-num font-bold">{formatBDT(totals.total_actual, false)}</span>
+                                <div className="grid grid-cols-[40px_minmax(200px,1fr)_repeat(5,minmax(120px,1fr))] gap-0">
+                                    <div className="p-4" />
+                                    <div className="p-4 font-display font-bold">
+                                        Total ({totals.investor_count})
+                                        <div className="text-[10px] text-muted font-normal font-num">
+                                            Inv = {formatNumber(totals.investment)} · Ratio ≈ {sumRatio.toFixed(6)}
+                                        </div>
+                                    </div>
+                                    <div className="p-4 text-right font-num font-bold">{formatNumber(totals.total_estimated)}</div>
+                                    <div className="p-4 text-right font-num font-bold">{formatNumber(totals.total_actual)}</div>
+                                    <div className="p-4 text-center font-bold text-muted">—</div>
+                                    <div className="p-4 text-right font-num font-bold">{formatNumber(totals.profit_due)}</div>
+                                    <div className="p-4 text-right font-num font-bold">{formatNumber(totals.advance_diff)}</div>
                                 </div>
                             </div>
                         )}

@@ -80,8 +80,6 @@ class July2026Seeder extends Seeder
             'monthly_sector_profit',
             'sector_investments',
             'investment_transactions',
-            'retained_earnings_distributions',
-            'retained_earnings',
             'director_monthly_due',
             'director_due_ledger',
             'audit_logs',
@@ -185,7 +183,7 @@ class July2026Seeder extends Seeder
         foreach ($janData['investors'] as $inv) {
             $investor = Investor::create([
                 'name' => $inv['name'],
-                'reference' => !empty($inv['ref']) ? $inv['ref'] : null,
+                'reference' => ! empty($inv['ref']) ? $inv['ref'] : null,
                 'mobile' => null,
                 'address' => null,
                 'deed_ratio' => $inv['deed'],

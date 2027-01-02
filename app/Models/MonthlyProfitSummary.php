@@ -14,8 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'profit_month', 'transaction_date',
     'total_estimated_profit', 'total_actual_profit', 'total_advance_difference',
     'total_investor_advance_diff', 'total_investor_profit_due',
-    'total_investor_retained',
-    'my_profit', 'my_profit_ratio',
+    'my_profit',
     'total_mudaraba_investment', 'active_investor_count',
     'status', 'finalized_by', 'finalized_at', 'locked_by', 'locked_at',
 ])]
@@ -40,9 +39,7 @@ class MonthlyProfitSummary extends Model
         'total_advance_difference' => 'decimal:2',
         'total_investor_advance_diff' => 'decimal:2',
         'total_investor_profit_due' => 'decimal:2',
-        'total_investor_retained' => 'decimal:2',
         'my_profit' => 'decimal:2',
-        'my_profit_ratio' => 'decimal:2',
         'total_mudaraba_investment' => 'decimal:2',
         'active_investor_count' => 'integer',
         'status' => MonthStatus::class,
@@ -87,9 +84,7 @@ class MonthlyProfitSummary extends Model
      * actions (not generic 'update'). The MonthStatusController::lock
      * sets status to 'locked'; ::unlock sets it back to 'finalized'.
      *
-     * Any other update (e.g. retained_earnings_service updating
-     * total_investor_retained) falls through to the default 'update'
-     * audit log.
+     * Any other update falls through to the default 'update' audit log.
      */
     protected static function shouldAudit(string $action, $model): bool
     {
@@ -128,17 +123,6 @@ class MonthlyProfitSummary extends Model
         }
 
         return true;
-    }
-
-    /**
-     * Recompute M/Y profit ratio from total_actual_profit and my_profit.
-     * Excel AG186 = my_profit / total_actual_profit × 100.
-     */
-    public function recomputeRatio(): float
-    {
-        $actual = (float) $this->total_actual_profit;
-
-        return $actual > 0 ? round(((float) $this->my_profit / $actual) * 100, 2) : 0;
     }
 
     public function isEditable(): bool

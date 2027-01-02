@@ -135,7 +135,7 @@ export default function DesignSystem({ appName }: DesignSystemProps) {
                             <Badge variant="danger">Payable</Badge>
                             <Badge variant="warning">Variance</Badge>
                             <Badge variant="info">Info</Badge>
-                            <Badge variant="accent">Retained</Badge>
+                            <Badge variant="accent">Accent</Badge>
                             <Badge variant="outline">Outline</Badge>
                         </div>
                     </ShowcaseSection>
@@ -173,7 +173,7 @@ export default function DesignSystem({ appName }: DesignSystemProps) {
                             <div className="space-y-4">
                                 <div className="flex items-center gap-3">
                                     <Switch checked={switchOn} onCheckedChange={setSwitchOn} />
-                                    <Label>Auto-distribute retained earnings</Label>
+                                    <Label>Auto-distribute monthly profit</Label>
                                 </div>
                                 <div className="flex items-center gap-3">
                                     <Checkbox checked={checkbox} onCheckedChange={(v) => setCheckbox(v === true)} />

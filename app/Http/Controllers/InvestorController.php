@@ -128,7 +128,6 @@ class InvestorController extends Controller
                 'investment' => (float) $p->investment,
                 'actual_profit_due' => (float) $p->actual_profit_due,
                 'advance_difference' => (float) $p->advance_difference,
-                'net_settlement' => (float) $p->net_settlement,
             ]),
         ]);
     }

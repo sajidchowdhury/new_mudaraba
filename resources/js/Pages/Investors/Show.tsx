@@ -42,7 +42,6 @@ interface ProfitRecord {
     investment: number;
     actual_profit_due: number;
     advance_difference: number;
-    net_settlement: number;
 }
 
 interface Props {
@@ -210,15 +209,14 @@ export default function InvestorShow({ investor, stats, recentTransactions, rece
                                             <TableRow>
                                                 <TableHead>Month</TableHead>
                                                 <TableHead className="text-right">Investment</TableHead>
-                                                <TableHead className="text-right">Profit Due</TableHead>
-                                                <TableHead className="text-right">Advance Diff</TableHead>
-                                                <TableHead className="text-right">Net Settlement</TableHead>
+                                                <TableHead className="text-right">Profit as per deed %</TableHead>
+                                                <TableHead className="text-right">Advance Paid</TableHead>
                                             </TableRow>
                                         </TableHeader>
                                         <TableBody>
                                             {recentProfit.length === 0 ? (
                                                 <TableRow>
-                                                    <TableCell colSpan={5} className="text-center py-8 text-muted">No profit records yet.</TableCell>
+                                                    <TableCell colSpan={4} className="text-center py-8 text-muted">No profit records yet.</TableCell>
                                                 </TableRow>
                                             ) : (
                                                 recentProfit.map((p, i) => (
@@ -228,9 +226,6 @@ export default function InvestorShow({ investor, stats, recentTransactions, rece
                                                         <TableCell className="text-right font-num text-success">{formatBDT(p.actual_profit_due, false)}</TableCell>
                                                         <TableCell className={cn("text-right font-num", p.advance_difference > 0 ? "text-danger" : p.advance_difference < 0 ? "text-success" : "text-muted")}>
                                                             {formatBDT(p.advance_difference, false)}
-                                                        </TableCell>
-                                                        <TableCell className={cn("text-right font-num font-medium", p.net_settlement > 0 ? "text-danger" : p.net_settlement < 0 ? "text-success" : "text-muted")}>
-                                                            {formatBDT(p.net_settlement, false)}
                                                         </TableCell>
                                                     </TableRow>
                                                 ))

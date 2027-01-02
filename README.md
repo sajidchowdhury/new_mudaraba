@@ -1,6 +1,6 @@
 # Mudaraba — Laravel Profit Management System
 
-A premium Laravel rebuild of the Mudaraba money-management & profit-distribution system. Replaces a manual Excel workbook ("Investors Report 2026 New.xlsx" → "July, 2026 For Sajid" sheet) for managing a Mudaraba profit-sharing pool, with an 8-phase calculation engine, retained-earnings automation, due-ledger tracking, and audit-grade transaction history.
+A premium Laravel rebuild of the Mudaraba money-management & profit-distribution system. Replaces a manual Excel workbook ("Investors Report 2026 New.xlsx" → "July, 2026 For Sajid" sheet) for managing a Mudaraba profit-sharing pool, with a profit distribution engine that matches the legacy PHP app exactly (net investment up to the month, eligible-only denominator, whole-taka rounding), due-ledger tracking, and audit-grade transaction history.
 
 ---
 
@@ -65,6 +65,12 @@ On first run, the entrypoint automatically:
 - Waits for Postgres
 - Runs all migrations
 - Seeds the database once (`CleanStartSeeder`: superadmin `E0001`, menus, permissions, 16 sectors, 158 investors — all balances zero; load the July 2026 demo data with `make seed-demo`)
+
+Every bootstrap step is best-effort: if one fails (e.g. a migration error),
+the failure is logged with an `[mudaraba] !!!` banner in `docker compose logs
+app` and php-fpm still starts — so the site shows the real Laravel error
+page instead of an nginx **502**. A 502 means the `app` container itself is
+down/crash-looping: check `docker compose ps` and `docker compose logs app`.
 
 Wait ~60 seconds, then verify all 3 services are up:
 
@@ -274,7 +280,7 @@ After booting the app, log in with `E0001 / Mudaraba@2026` and click through the
 2. **Investors** (`/investors`) — list of 150 investors with tier badges (100/80/60)
 3. **Sectors** (`/sectors`) — 16 sectors
 4. **Sector Profit** (`/profit/sector`) — 16-row grid with January 2026 estimated/actual numbers
-5. **Investor Profit** (`/profit/investor?month=2026-01-01`) — the "For Sajid" grid; should show 150 investors with computed profit shares, retained earnings column, M/Y profit at the bottom. Click "Export to Excel" to download `For Sajid - January_2026.xlsx`.
+5. **Investor Profit** (`/profit/investor?month=2026-01-01`) — the Profit Disbursement report; should show all eligible investors with Disbursement Profit, Actual Profit, Deed %, Profit as per deed %, Advance Paid, totals row and the Receivable/Payable block. Click "Export to Excel" to download `Profit Disbursement - January_2026.xlsx`.
 6. **Month Close** (`/month-close`) — January 2026 status (open / finalized / locked)
 7. **Reports** → Investor Ledger / Sector Ledger / M/Y Ledger / Investment Profit — all four exports work (PDF for ledgers, Excel for investment profit)
 
@@ -291,8 +297,7 @@ mudaraba/
 │   └── mudaraba-app/                       # ← Laravel application root
 │       ├── app/
 │       │   ├── Controllers/   (17 controllers, ~3,000 LOC)
-│       │   ├── Services/      ProfitCalculatorService, RetainedEarningsService,
-│       │   │                  LedgerUpdateService, AuditService
+│       │   ├── Services/      ProfitCalculatorService, LedgerUpdateService, AuditService
 │       │   ├── Models/        (23 Eloquent models)
 │       │   ├── Enums/         (6 PHP 8.1 enums)
 │       │   ├── Traits/        Auditable, DueManager, HasPermissions
@@ -350,7 +355,7 @@ php artisan test
 |------|---------------|
 | `tests/Feature/InvestorCodeTest.php` | Investor IDs (i01, i02 …): normalization variants, next-free-code, soft-delete non-reuse, auto-assign on model creation (seeders), create-form suggestion, custom ID accepted, duplicate/invalid rejected |
 | `tests/Feature/OpeningBalanceImportTest.php` | Opening-balance Excel import: auth gate, template download layout, match by ID (loose variants), name fallback, ID-vs-name mismatch warning, unmatched-row errors, blank-cell keeps value, explicit 0, comma amounts, missing sheet |
-| **(not yet written — planned)** `tests/Feature/ParityTest.php` | Verifies the 8-phase engine reproduces Excel math (Z2, X2, Y2, AG182, AG184, AG186, retained 71/29 split, idempotency) |
+| `tests/Feature/LegacyProfitParityTest.php` | Verifies the profit distribution reproduces the legacy PHP app exactly: till-month investment, eligible-only denominator, zero-investment rows, whole-taka rounding, ledgers, identities, re-finalize idempotency, report pages |
 | **(not yet written — planned)** `tests/Unit/ProfitCalculatorServiceTest.php` | Unit tests for the calculation service |
 | **(not yet written — planned)** `tests/Feature/AuditLogTest.php` | 14 tests covering every financial mutation's audit trail |
 | **(not yet written — planned)** `tests/Feature/AuthTest.php` | Login, logout, invalid credentials, inactive users |
@@ -363,7 +368,6 @@ php artisan test
 | **(not yet written — planned)** `tests/Feature/InvestorProfitViewTest.php` | The "For Sajid" page renders correctly |
 | **(not yet written — planned)** `tests/Feature/MonthCloseTest.php` | Lock/unlock workflow |
 | **(not yet written — planned)** `tests/Feature/ProfitAdjustmentTest.php` | Fund A / Fund B / Direct adjustments |
-| **(not yet written — planned)** `tests/Feature/RetainedEarningsTest.php` | 71/29 split + distribution |
 | **(not yet written — planned)** `tests/Feature/LedgerUpdateTest.php` | Due ledger updates + rollback-on-edit |
 | **(not yet written — planned)** `tests/Feature/ExportTest.php` | PDF + Excel exports |
 | **(not yet written — planned)** `tests/Feature/DashboardTest.php` | Dashboard loads + KPI aggregation |
@@ -609,7 +613,7 @@ See [`../MUDARABA_LARAVEL_PROJECT_PLAN.md`](../MUDARABA_LARAVEL_PROJECT_PLAN.md)
 
 ### Headline status (2026-09-08)
 
-**All 9 phases (Phase 0 → Phase 8) have at least a first-pass implementation** committed to `main` (52 commits total). The app boots, the 8-phase calculation engine passes its parity tests, audit logging is in place for every financial mutation, and both January + July 2026 seed data is loaded (July 2026 is the canonical "For Sajid" reference).
+**All 9 phases (Phase 0 → Phase 8) have at least a first-pass implementation** committed to `main` (52 commits total). The app boots, the profit distribution engine reproduces the legacy PHP app's numbers exactly (`tests/Feature/LegacyProfitParityTest.php`), audit logging is in place for every financial mutation, and both January + July 2026 seed data is loaded (July 2026 is the canonical "For Sajid" reference).
 
 Known gaps (excluding 2FA per project decision):
 - **Playwright E2E** — only Pest tests exist; no browser E2E

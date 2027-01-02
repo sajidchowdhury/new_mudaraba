@@ -78,13 +78,13 @@ export function Sidebar({ open, onOpenChange }: SidebarProps) {
 
             <div className="border-t border-border p-4 space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                    <span className="text-muted">Phase 8</span>
-                    <span className="font-num font-medium">95%</span>
+                    <span className="text-muted">Mudaraba</span>
+                    <span className="font-num font-medium">v2.0</span>
                 </div>
                 <div className="h-1.5 rounded-full bg-surface-2 overflow-hidden">
-                    <div className="h-full bg-primary transition-all duration-500" style={{ width: "95%" }} />
+                    <div className="h-full bg-primary transition-all duration-500" style={{ width: "100%" }} />
                 </div>
-                <p className="text-[10px] text-muted">Production Ready</p>
+                <p className="text-[10px] text-muted">Legacy-parity profit distribution</p>
             </div>
         </aside>
     );

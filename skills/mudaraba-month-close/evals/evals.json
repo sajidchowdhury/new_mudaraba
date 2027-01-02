@@ -4,7 +4,7 @@
     {
       "id": 1,
       "prompt": "mudaraba: verify January 2026 is safe to finalize — check the numbers before I lock the month",
-      "expected_output": "A read-only verification: recomputes the 8 phases independently from raw tables (or a provided export), checks every balancing identity, verifies due ledgers and retained earnings continuity, compares against the stored MonthlyProfitSummary values, and produces a sign-off report listing each check with PASS/FAIL and numbers. No writes to the DB.",
+      "expected_output": "A read-only verification: recomputes the profit distribution independently from raw tables (or a provided export), checks every balancing identity, verifies due-ledger continuity, compares against the stored MonthlyProfitSummary values, and produces a sign-off report listing each check with PASS/FAIL and numbers. No writes to the DB.",
       "files": []
     },
     {
@@ -15,8 +15,8 @@
     },
     {
       "id": 3,
-      "prompt": "the December retained earnings credit for investor E0017 looks wrong in mudaraba — can you check how it was computed?",
-      "expected_output": "Explains the phase-5 retained-earnings allocation (RE_investor × investor ratio), pulls the actual RE inputs and ratios for that investor, recomputes by hand showing the arithmetic, and identifies whether the discrepancy is a data issue, rounding, or a bug — without changing anything.",
+      "prompt": "the December Advance Paid for investor E0017 looks wrong in mudaraba — can you check how it was computed?",
+      "expected_output": "Explains how Advance Paid is computed (round(Disbursement Profit − Profit as per deed %), whole taka), pulls the investor's till-month investment, the eligible-only denominator and deed ratio, recomputes by hand showing the arithmetic, and identifies whether the discrepancy is a data issue, rounding, or a bug — without changing anything.",
       "files": []
     }
   ]

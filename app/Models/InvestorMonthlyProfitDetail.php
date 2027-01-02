@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'investment', 'investment_ratio',
     'primary_profit_share', 'actual_profit_at_full',
     'deed_ratio', 'actual_profit_due',
-    'advance_difference', 'retained_earnings_credit', 'net_settlement',
+    'advance_difference',
     'batch_uuid', 'created_by',
 ])]
 class InvestorMonthlyProfitDetail extends Model
@@ -33,8 +33,6 @@ class InvestorMonthlyProfitDetail extends Model
         'deed_ratio' => 'decimal:2',
         'actual_profit_due' => 'decimal:2',
         'advance_difference' => 'decimal:2',
-        'retained_earnings_credit' => 'decimal:2',
-        'net_settlement' => 'decimal:2',
         'batch_uuid' => 'string',
     ];
 
@@ -87,12 +85,13 @@ class InvestorMonthlyProfitDetail extends Model
     }
 
     /* -------------------------------------------------------
-     * Helpers — sign conventions per plan §5.1
+     * Helpers — sign conventions (legacy report meaning)
      * ----------------------------------------------------- */
 
     /**
-     * Was the investor over-paid in advance? (positive advance_difference)
-     * Excel AH > 0 — investor owes M/Y the difference.
+     * Was the investor over-paid in advance? (positive Advance Paid)
+     * The investor received more Disbursement Profit than their final
+     * entitlement per Deed % — they owe M/Y the difference.
      */
     public function wasOverpaid(): bool
     {
@@ -100,8 +99,9 @@ class InvestorMonthlyProfitDetail extends Model
     }
 
     /**
-     * Was the investor under-paid? (negative advance_difference)
-     * Excel AH < 0 — M/Y owes investor the difference.
+     * Was the investor under-paid? (negative Advance Paid)
+     * The investor received less than their final entitlement —
+     * M/Y still owes them the difference.
      */
     public function wasUnderpaid(): bool
     {
@@ -109,16 +109,16 @@ class InvestorMonthlyProfitDetail extends Model
     }
 
     /**
-     * Final receivable (+) / payable (-) by investor to M/Y after retained credit.
-     * Excel AK column.
+     * Settlement direction of the month's Advance Paid for this investor:
+     * positive (investor took an advance) / negative (still owed) / settled.
      */
     public function settlementDirection(): string
     {
-        $net = (float) $this->net_settlement;
+        $advance = (float) $this->advance_difference;
 
         return match (true) {
-            $net > 0 => 'receivable',   // investor owes M/Y
-            $net < 0 => 'payable',      // M/Y owes investor
+            $advance > 0 => 'receivable',   // investor received more than owed
+            $advance < 0 => 'payable',      // investor is still owed
             default => 'settled',
         };
     }

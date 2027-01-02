@@ -8,6 +8,8 @@
 # First run:  entrypoint installs composer deps, generates APP_KEY,
 #             migrates and seeds once (CleanStartSeeder — empty state).
 #             Demo data: make seed-demo (July 2026 "For Sajid" reference).
+#             Boot is best-effort — a failed step never kills the container
+#             (no 502 crash-loops); the error lands in `docker compose logs app`.
 
 name: mudaraba
 

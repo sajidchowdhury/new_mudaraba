@@ -9,7 +9,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/Components/ui";
 import {
     BookOpen, Search, Download, TrendingUp, TrendingDown,
-    Crown, Wallet, ArrowDownCircle, ArrowUpCircle,
+    Crown, ArrowDownCircle, ArrowUpCircle,
 } from "lucide-react";
 import { formatBDT, cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -38,7 +38,6 @@ const typeBadge = (type: string, subtype: string) => {
         ? <Badge variant="warning"><ArrowDownCircle className="size-3" /> Withdraw</Badge>
         : <Badge variant="success"><ArrowUpCircle className="size-3" /> Return</Badge>;
     if (type === "profit") return <Badge variant="primary"><TrendingUp className="size-3" /> M/Y Profit</Badge>;
-    if (type === "retained") return <Badge variant="accent"><Wallet className="size-3" /> Retained 29%</Badge>;
     return <Badge variant="outline">{type}</Badge>;
 };
 
@@ -67,7 +66,7 @@ export default function MYLedger({ directors, selectedId, director, ledger, filt
                     </div>
                     <div>
                         <h1 className="font-display text-2xl font-bold tracking-tight">M / Y Ledger Report</h1>
-                        <p className="text-sm text-muted">Director transactions, M/Y profit, and retained earnings</p>
+                        <p className="text-sm text-muted">Director transactions and M/Y profit</p>
                     </div>
                 </div>
 
@@ -146,7 +145,7 @@ export default function MYLedger({ directors, selectedId, director, ledger, filt
                                 <p className="font-num text-lg font-semibold mt-1 text-danger">{formatBDT(summary.total_outflow, false)}</p>
                             </CardContent></Card>
                             <Card><CardContent className="p-4">
-                                <div className="size-9 rounded-lg bg-accent-soft flex items-center justify-center"><Wallet className="size-4 text-accent" /></div>
+                                <div className="size-9 rounded-lg bg-accent-soft flex items-center justify-center"><Crown className="size-4 text-accent" /></div>
                                 <p className="text-xs text-muted mt-3">Net Movement</p>
                                 <p className={cn("font-num text-lg font-semibold mt-1", summary.net_balance >= 0 ? "text-success" : "text-danger")}>
                                     {summary.net_balance >= 0 ? "+" : ""}{formatBDT(summary.net_balance, false)}
@@ -163,7 +162,7 @@ export default function MYLedger({ directors, selectedId, director, ledger, filt
                             <div className="flex items-center justify-between">
                                 <div>
                                     <CardTitle>Transaction Timeline</CardTitle>
-                                    <CardDescription>Withdrawals, M/Y profit, and retained earnings</CardDescription>
+                                    <CardDescription>Withdrawals and M/Y profit</CardDescription>
                                 </div>
                                 <Button variant="outline" size="sm" onClick={() => window.open(route("exports.my-ledger") + "?director_id=" + selectedDirector + (dateFrom ? "&date_from=" + dateFrom : "") + (dateTo ? "&date_to=" + dateTo : ""))}>
                                     <Download className="size-4" /> Export

@@ -35,7 +35,7 @@
     @if ($profits->isNotEmpty())
     <h2>Monthly Profits ({{ $profits->count() }})</h2>
     <table>
-        <thead><tr><th>Month</th><th class="text-right">Estimated (Z)</th><th class="text-right">Actual (X)</th><th class="text-right">Variance (Y)</th><th>Status</th></tr></thead>
+        <thead><tr><th>Month</th><th class="text-right">Disbursed Profit</th><th class="text-right">Actual Profit</th><th class="text-right">Adv. Profit</th><th>Status</th></tr></thead>
         <tbody>
             @foreach ($profits as $p)
             <tr>

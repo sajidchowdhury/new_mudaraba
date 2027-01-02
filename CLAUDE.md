@@ -1,6 +1,6 @@
 # CLAUDE.md — Mudaraba Profit Management System
 
-Financial web app (Laravel 13 · PHP 8.4 · PostgreSQL 16 prod / SQLite dev · Inertia.js + React 18 + TypeScript) that replaces an Excel workbook for running a Mudaraba profit-sharing pool: investors contribute → capital is allocated to sectors → monthly profit distributed via an **8-phase calculation engine**, with due ledgers, retained earnings, and a batch-UUID audit trail. These are **real investor money records** — correctness, auditability, and tests are deliverables, not polish.
+Financial web app (Laravel 13 · PHP 8.4 · PostgreSQL 16 prod / SQLite dev · Inertia.js + React 18 + TypeScript) that replaces an Excel workbook for running a Mudaraba profit-sharing pool: investors contribute → capital is allocated to sectors → monthly profit distributed via an **engine that matches the legacy PHP app exactly** (till-month investment, eligible-only denominator, whole-taka rounding), with due ledgers and a batch-UUID audit trail. These are **real investor money records** — correctness, auditability, and tests are deliverables, not polish.
 
 ## Session start — always do this first
 
@@ -11,14 +11,14 @@ Financial web app (Laravel 13 · PHP 8.4 · PostgreSQL 16 prod / SQLite dev · I
 | Task | Load |
 |---|---|
 | New feature / CRUD screen / page / field / model / menu / endpoint | `skills/mudaraba-feature/SKILL.md` |
-| Month math, finalize / lock / unlock / reset, ledger & retained-earnings verification, "are the numbers right" | `skills/mudaraba-month-close/SKILL.md` |
+| Month math, finalize / lock / unlock / reset, ledger verification, "are the numbers right" | `skills/mudaraba-month-close/SKILL.md` |
 | Deploy, VPS, nginx, backups / restore / rollback, site slowness | `skills/mudaraba-deploy/SKILL.md` |
 
 Single source of truth is repo-root `skills/`. (Claude Code users who want native discovery: `mkdir -p .claude && ln -s ../skills .claude/skills` — do not maintain copies.)
 
 ## Non-negotiables
 
-- Money math lives in `app/Services/` (`ProfitCalculatorService`, `RetainedEarningsService`, `LedgerUpdateService`, `AuditService`). Never "simplify" it — the Excel cell mapping in the docblocks **is the spec**.
+- Money math lives in `app/Services/` (`ProfitCalculatorService`, `LedgerUpdateService`, `AuditService`). Never "simplify" it — the legacy-parity rules in the docblocks (and `tests/Feature/LegacyProfitParityTest.php`) **are the spec**.
 - Destructive commands are user-gated: `migrate:fresh`, data-state seeders, `migrate:rollback` on prod-like data, and anything mutating production. State what will be lost and get confirmation first. Production changes require a fresh DB dump (`pull-from-vps.sh`) beforehand.
 - Never claim tests or checks ran that did not run — list the exact pending commands instead.
 - Permission middleware **fails open**: a guarded route without a seeded `menus.route` row is unprotected. Any new guarded route ships with its MenuSeeder entry in the same change.
@@ -63,3 +63,4 @@ Progressive disclosure — never read everything:
 - `storage/app/.seeded` is committed — breaks fresh-clone auto-seed (entrypoint skips seeding).
 - README links `../MUDARABA_LARAVEL_PROJECT_PLAN.md`, which is outside this repo — use README's own "Known gaps" + headline status instead.
 - `deed_ratio` is a free per-investor value 1–100 (drag slider) since `2026_12_28_000001_widen_investors_deed_ratio` — the old fixed {100, 80, 60} tiers are gone.
+- Retained earnings was removed entirely (migration `2027_01_01_000001_remove_retained_earnings`); the distribution matches the legacy PHP app per `tests/Feature/LegacyProfitParityTest.php`.

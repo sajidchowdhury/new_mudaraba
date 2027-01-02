@@ -27,7 +27,6 @@ function resetClearedTables(): array
         'sector_monthly_due', 'sector_due_ledger',
         'director_monthly_due', 'director_due_ledger',
         'monthly_profit_summary', 'monthly_sector_profit',
-        'retained_earnings_distributions', 'retained_earnings',
         'sector_investments', 'investment_transactions', 'director_transactions',
         'audit_logs', 'investors', 'sectors', 'directors',
     ], fn (string $t) => Schema::hasTable($t)));
@@ -35,8 +34,8 @@ function resetClearedTables(): array
 
 /**
  * Populate business rows the CleanStartSeeder does not create, so the
- * reset is proven against transactions / profit / retained-earnings data,
- * not just the seeder's empty-ledger baseline.
+ * reset is proven against transactions / profit data, not just the
+ * seeder's empty-ledger baseline.
  */
 function seedBusinessNoise(): void
 {
@@ -69,9 +68,6 @@ function seedBusinessNoise(): void
     DB::table('monthly_profit_summary')->insert([
         'profit_month' => '2026-07-01', 'status' => 'open',
         'created_at' => now(), 'updated_at' => now(),
-    ]);
-    DB::table('retained_earnings')->insert([
-        'profit_month' => '2026-07-01', 'total_amount' => 9000, 'created_at' => now(), 'updated_at' => now(),
     ]);
     DB::table('profit_adjustments')->insert([
         'type' => 'direct', 'target_type' => 'investor', 'investor_id' => $investor->id,

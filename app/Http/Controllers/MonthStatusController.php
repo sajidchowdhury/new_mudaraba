@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\InvestorMonthlyProfitDetail;
 use App\Models\MonthlyProfitSummary;
 use App\Models\MonthlySectorProfit;
-use App\Models\RetainedEarnings;
 use App\Models\Sector;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,8 +33,6 @@ class MonthStatusController extends Controller
 
         $investorDetails = InvestorMonthlyProfitDetail::where('profit_month', $month)->count();
 
-        $retained = RetainedEarnings::where('profit_month', $month)->exists();
-
         $checklist = [
             [
                 'id' => 'sectors_entered',
@@ -53,16 +50,9 @@ class MonthStatusController extends Controller
             ],
             [
                 'id' => 'calculation_run',
-                'label' => '8-phase calculation engine has run',
+                'label' => 'Profit distribution has run',
                 'done' => $investorDetails > 0,
                 'detail' => "{$investorDetails} investor profit details computed",
-                'required' => true,
-            ],
-            [
-                'id' => 'retained_earnings',
-                'label' => 'Retained earnings allocated (BDT 200K, 71/29 split)',
-                'done' => $retained,
-                'detail' => $retained ? 'Allocated' : 'Not yet allocated',
                 'required' => true,
             ],
         ];
@@ -79,7 +69,6 @@ class MonthStatusController extends Controller
                 'total_estimated' => (float) $summary->total_estimated_profit,
                 'total_actual' => (float) $summary->total_actual_profit,
                 'my_profit' => (float) $summary->my_profit,
-                'my_profit_ratio' => (float) $summary->my_profit_ratio,
                 'active_investors' => $summary->active_investor_count,
             ] : null,
             'canLock' => $request->user()?->isSuperadmin() ?? false,

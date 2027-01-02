@@ -139,8 +139,8 @@ export function DirectorForm({ mode, directorId, data, setData, submit, processi
                                 <p className="text-xs text-accent-foreground">
                                     <strong>Important:</strong> Setting this director as primary M/Y will
                                     automatically unset any other director currently holding this role.
-                                    The primary M/Y receives the tier-discount residual profit and 29% of
-                                    retained earnings.
+                                    The primary M/Y receives the tier-discount residual profit (the part of
+                                    each investor's Actual Profit not covered by their Deed %).
                                 </p>
                             </div>
                         )}

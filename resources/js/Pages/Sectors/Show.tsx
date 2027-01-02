@@ -273,7 +273,7 @@ export default function SectorShow({ sector, stats, recentInvestments, recentPro
                         <Card>
                             <CardHeader>
                                 <CardTitle>Profit History</CardTitle>
-                                <CardDescription>Last {recentProfit.length} monthly profit entries (estimated vs actual).</CardDescription>
+                                <CardDescription>Last {recentProfit.length} monthly profit entries (Disbursed vs Actual).</CardDescription>
                             </CardHeader>
                             <CardContent className="p-0">
                                 <div className="rounded-lg border border-border overflow-x-auto">
@@ -281,9 +281,9 @@ export default function SectorShow({ sector, stats, recentInvestments, recentPro
                                         <TableHeader>
                                             <TableRow>
                                                 <TableHead>Month</TableHead>
-                                                <TableHead className="text-right">Estimated</TableHead>
-                                                <TableHead className="text-right">Actual</TableHead>
-                                                <TableHead className="text-right">Variance</TableHead>
+                                                <TableHead className="text-right">Disbursed Profit</TableHead>
+                                                <TableHead className="text-right">Actual Profit</TableHead>
+                                                <TableHead className="text-right">Adv. Profit</TableHead>
                                                 <TableHead>Status</TableHead>
                                             </TableRow>
                                         </TableHeader>

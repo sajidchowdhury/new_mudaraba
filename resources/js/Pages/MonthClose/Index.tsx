@@ -9,7 +9,7 @@ import {
     Lock, Unlock, CheckCircle2, XCircle, Calendar, ChevronLeft, ChevronRight,
     ShieldCheck, AlertTriangle, FileCheck, TrendingUp, ReceiptText,
 } from "lucide-react";
-import { cn, formatBDT, formatPercent } from "@/lib/utils";
+import { cn, formatBDT } from "@/lib/utils";
 import { toast } from "sonner";
 import { PageTransition } from "@/Components/common";
 
@@ -25,7 +25,6 @@ interface Summary {
     total_estimated: number;
     total_actual: number;
     my_profit: number;
-    my_profit_ratio: number;
     active_investors: number;
 }
 
@@ -149,7 +148,7 @@ export default function MonthCloseIndex({ month, monthLabel, status, checklist, 
                                 <div className="size-9 rounded-lg bg-primary-soft flex items-center justify-center">
                                     <TrendingUp className="size-4 text-primary" />
                                 </div>
-                                <p className="text-xs text-muted mt-3">Estimated (Z2)</p>
+                                <p className="text-xs text-muted mt-3">Est. Profit</p>
                                 <p className="font-num text-lg font-semibold mt-1">{formatBDT(summary.total_estimated)}</p>
                             </CardContent>
                         </Card>
@@ -158,7 +157,7 @@ export default function MonthCloseIndex({ month, monthLabel, status, checklist, 
                                 <div className="size-9 rounded-lg bg-success-soft flex items-center justify-center">
                                     <CheckCircle2 className="size-4 text-success" />
                                 </div>
-                                <p className="text-xs text-muted mt-3">Actual (X2)</p>
+                                <p className="text-xs text-muted mt-3">Actual Profit</p>
                                 <p className="font-num text-lg font-semibold mt-1">{formatBDT(summary.total_actual)}</p>
                             </CardContent>
                         </Card>
@@ -167,9 +166,8 @@ export default function MonthCloseIndex({ month, monthLabel, status, checklist, 
                                 <div className="size-9 rounded-lg bg-accent-soft flex items-center justify-center">
                                     <ReceiptText className="size-4 text-accent" />
                                 </div>
-                                <p className="text-xs text-muted mt-3">M/Y Profit (AG184)</p>
+                                <p className="text-xs text-muted mt-3">M/Y Profit</p>
                                 <p className="font-num text-lg font-semibold mt-1">{formatBDT(summary.my_profit)}</p>
-                                <p className="text-[10px] text-muted mt-0.5">{formatPercent(summary.my_profit_ratio)} ratio</p>
                             </CardContent>
                         </Card>
                         <Card>

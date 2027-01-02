@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\InvestmentTransaction;
 use App\Models\Investor;
 use App\Models\InvestorMonthlyProfitDetail;
 use App\Models\MonthlyProfitSummary;
@@ -11,65 +12,79 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
- * ProfitCalculatorService — the heart of the 8-phase calculation engine.
+ * ProfitCalculatorService — the monthly profit distribution engine.
  *
- * This service implements the complete profit distribution algorithm that
- * mirrors the Excel "July, 2026 For Sajid" sheet. It is triggered when the
- * M/Y finalizes sector profits for a month.
+ * This service reproduces the legacy PHP app's SectorProfit::CreateData()
+ * exactly: same inputs, same formulas, same rounding.
  *
- * After computing Phases 1-4, it delegates to RetainedEarningsService for
- * Phases 5-7 (retained earnings allocation + net settlement).
+ * === The legacy rules ===
  *
- * === The 8-Phase Calculation Flow (per plan §5.1) ===
+ * INPUTS (per sector, for month M)
+ *   est_s = Disbursed Profit ("estimated" in the database)
+ *   act_s = Actual Profit
+ *   adv_s = est_s − act_s   (the sector's Adv. Profit)
+ *   a = Σ est_s             (total Disbursed Profit)
+ *   b = Σ act_s             (total Actual Profit)
  *
- * PHASE 1 — Totals (Excel Z2, X2, Y2, D181)
- * PHASE 2 — Per-investor ratio + primary share (Excel D, E, Q, N)
- * PHASE 3 — Tier application (Excel AF, AG)
- * PHASE 4 — Advance difference (Excel AH)
- * PHASE 5 — Retained earnings allocation (Excel AI3, AJ4, AK4, AJ)
- * PHASE 6 — Net settlement (Excel AK = AH − AJ)
- * PHASE 7 — Aggregates (AH182, AJ182)
- * PHASE 8 — M/Y profit (Excel AG184, AG186)
+ * ELIGIBILITY
+ *   Every investor with start_profit_month <= M <= end_profit_month
+ *   (NULL = open-ended) and status = 'active' gets a row — including
+ *   investors whose net investment is zero (their row is all zeros).
+ *
+ * INVESTMENT BASIS (c)
+ *   c_i = Σ (amount if type = 'add' else −amount) over investment
+ *         transactions of investor i with transaction_month <= M.
+ *   This is a historical value — NOT the investor's current balance.
+ *   The denominator C = Σ c_i over ELIGIBLE investors only.
+ *
+ * PER-INVESTOR FORMULAS (legacy column letters)
+ *   d = c_i ÷ C                              (Inv Ratio)
+ *   e = a × d                                (Disbursement Profit)
+ *   f = b × d if b > 0, otherwise 0          (Actual Profit)
+ *   g = investor's deed ratio as a %         (Deed %)
+ *   h = round(f × g ÷ 100)                   (Profit as per deed % — whole taka)
+ *   i = round(e − h)                         (Advance Paid — whole taka)
+ *   M/Y = b − Σ h                            (the company's share)
+ *
+ * ROUNDING
+ *   1. h and i are rounded to 0 decimal places with PHP round()
+ *      (half away from zero): round(4062.5) = 4063, round(-1231.15) = -1231.
+ *   2. e and f are never rounded in the calculation; the database's
+ *      decimal(20,2) columns keep two decimals.
+ *   3. Every value is computed from full-precision intermediates — never
+ *      from the stored 6-decimal ratio.
  */
 class ProfitCalculatorService
 {
     public function __construct(
-        private readonly RetainedEarningsService $retainedEarningsService,
         private readonly LedgerUpdateService $ledgerUpdateService,
     ) {}
 
     /**
-     * Calculate and store investor profit details for a given month.
+     * Calculate and store investor profit details for a given month,
+     * exactly like the legacy PHP app.
      *
      * @param  string  $profitMonth  'YYYY-MM-DD' (1st of month)
      * @param  int  $userId  The user triggering the calculation
-     * @param  float|null  $retainedEarningsTotal  Custom retained earnings amount (null = use existing or default 200K)
-     * @param  float|null  $investorPct  Custom investor portion % (null = default 71%)
-     * @param  float|null  $myPct  Custom M/Y portion % (null = default 29%)
      * @return array{summary: array, details_count: int}
      */
     public function calculate(
         string $profitMonth,
         int $userId,
-        ?float $retainedEarningsTotal = null,
-        ?float $investorPct = null,
-        ?float $myPct = null,
-    ): array
-    {
+    ): array {
         $batchUuid = Str::uuid()->toString();
 
-        // PHASE 1 — Load sector profits + compute totals
+        // ── Monthly inputs: a = Σ est_s, b = Σ act_s ─────────────────────
         $sectorProfits = MonthlySectorProfit::forMonth($profitMonth)->get();
 
         if ($sectorProfits->isEmpty()) {
             throw new \RuntimeException("No sector profits found for month {$profitMonth}");
         }
 
-        $totalEstimated = $sectorProfits->sum(fn ($s) => (float) $s->estimated_profit); // Z2
-        $totalActual = $sectorProfits->sum(fn ($s) => (float) $s->actual_profit);     // X2
-        $totalVariance = $totalEstimated - $totalActual;                                   // Y2
+        $totalEstimated = $sectorProfits->sum(fn ($s) => (float) $s->estimated_profit); // a
+        $totalActual = $sectorProfits->sum(fn ($s) => (float) $s->actual_profit);       // b
 
-        // PHASE 2 — Load active investors + compute total investment (D181)
+        // ── Eligible investors (NULL month bound = open-ended) ───────────
         $investors = Investor::where('status', 'active')
             ->where(function ($q) use ($profitMonth) {
                 $q->whereNull('start_profit_month')
@@ -79,77 +94,88 @@ class ProfitCalculatorService
                 $q->whereNull('end_profit_month')
                     ->orWhere('end_profit_month', '>=', $profitMonth);
             })
-            ->with('dueLedger')
+            ->orderBy('id')
             ->get();
 
         if ($investors->isEmpty()) {
             throw new \RuntimeException('No active investors found for profit calculation');
         }
 
-        $totalInvestment = $investors->sum(fn (Investor $i) => (float) ($i->dueLedger?->due ?? 0));
+        // ── Net investment up to and including the month (c_i) ───────────
+        // Historical value from investment_transactions — NOT the current
+        // due-ledger balance. One grouped query for all eligible investors.
+        $investmentsByInvestor = InvestmentTransaction::query()
+            ->whereIn('investor_id', $investors->pluck('id'))
+            ->tillMonth($profitMonth)
+            ->get()
+            ->groupBy(fn (InvestmentTransaction $tx) => (int) $tx->investor_id)
+            ->map(fn ($txs) => (float) $txs->sum(fn (InvestmentTransaction $tx) => $tx->signedAmount()));
 
-        if ($totalInvestment <= 0) {
-            throw new \RuntimeException('Total investment is zero — cannot compute ratios');
-        }
-
-        // PHASE 2-4 — Compute per-investor details
-        $details = [];
-        $totalActualDue = 0;    // AG182
-        $totalAdvanceDiff = 0;  // AH182
+        $investorInvestment = [];
+        $totalInvestment = 0.0; // C = Σ c_i over eligible investors only
 
         foreach ($investors as $investor) {
-            $investment = (float) ($investor->dueLedger?->due ?? 0);
+            $c = $investmentsByInvestor->get($investor->id, 0.0);
+            $investorInvestment[$investor->id] = $c;
+            $totalInvestment += $c;
+        }
 
-            if ($investment <= 0) {
-                continue;
-            }
+        if ($totalInvestment <= 0) {
+            throw new \RuntimeException(
+                'Total investment is zero — no investment transactions found for the eligible '
+                .'investors up to '.$profitMonth.'. Record each investor\'s capital as investment '
+                .'transactions (Investment page, or Opening Balances which create them '
+                .'automatically; mudaraba:backfill-opening-transactions fixes existing balances) '
+                .'before finalizing.'
+            );
+        }
 
-            // Phase 2: ratio + primary share
-            $ratio = $investment / $totalInvestment;
-            $primaryProfitShare = $ratio * $totalEstimated;   // Q = E × Z2
-            $actualProfitAtFull = $ratio * $totalActual;       // N = E × X2
+        // ── Per-investor distribution (legacy columns e, f, g, h, i) ─────
+        $details = [];
+        $sumOfFinalProfit = 0; // Σ h
 
-            // Phase 3: tier application
-            $deedRatio = (float) $investor->deed_ratio;
-            $actualProfitDue = $actualProfitAtFull * ($deedRatio / 100); // AG
+        foreach ($investors as $investor) {
+            $c = $investorInvestment[$investor->id];
 
-            // Phase 4: advance difference
-            $advanceDifference = $primaryProfitShare - $actualProfitDue;  // AH
+            // Full-precision intermediates — never the stored 6-decimal ratio
+            $ratio = $c / $totalInvestment;                            // d
+            $estimatedDisbursement = $totalEstimated * $ratio;          // e
+            $actualShare = $totalActual > 0 ? $totalActual * $ratio : 0; // f
+            $deedRatio = (float) $investor->deed_ratio;                 // g
 
-            $totalActualDue += $actualProfitDue;
-            $totalAdvanceDiff += $advanceDifference;
+            $profitActual = round($actualShare * $deedRatio / 100);      // h — whole taka
+            $advancePaid = round($estimatedDisbursement - $profitActual); // i — whole taka
+
+            $sumOfFinalProfit += $profitActual;
 
             $details[] = [
                 'profit_month' => $profitMonth,
                 'transaction_date' => now(),
                 'investor_id' => $investor->id,
-                'investment' => $investment,
+                'investment' => $c,
                 'investment_ratio' => $ratio,
-                'primary_profit_share' => $primaryProfitShare,
-                'actual_profit_at_full' => $actualProfitAtFull,
+                'primary_profit_share' => $estimatedDisbursement,
+                'actual_profit_at_full' => $actualShare,
                 'deed_ratio' => $deedRatio,
-                'actual_profit_due' => $actualProfitDue,
-                'advance_difference' => $advanceDifference,
-                'retained_earnings_credit' => 0, // Phase 5 — filled by RetainedEarningsService
-                'net_settlement' => $advanceDifference, // Phase 6 — adjusted by RetainedEarningsService
+                'actual_profit_due' => $profitActual,
+                'advance_difference' => $advancePaid,
                 'batch_uuid' => $batchUuid,
                 'created_by' => $userId,
                 'created_at' => now(),
             ];
         }
 
-        // PHASE 8 — M/Y profit = X2 − AG182 (Excel AG184)
-        $myProfit = $totalActual - $totalActualDue;
-        $myProfitRatio = $totalActual > 0 ? ($myProfit / $totalActual) * 100 : 0;
+        // ── M/Y profit = b − Σ h ─────────────────────────────────────────
+        $myProfit = $totalActual - $sumOfFinalProfit;
 
         // Rollback old ledger entries BEFORE deleting old details (re-finalize pattern)
         $this->ledgerUpdateService->rollback($profitMonth);
 
-        // Write Phases 1-4 + 8 in a transaction
+        // Write the distribution in a transaction
         DB::transaction(function () use (
             $profitMonth, $details, $userId,
-            $totalEstimated, $totalActual, $totalVariance, $totalInvestment,
-            $totalActualDue, $totalAdvanceDiff, $myProfit, $myProfitRatio
+            $totalEstimated, $totalActual, $totalInvestment,
+            $sumOfFinalProfit, $myProfit,
         ) {
             InvestorMonthlyProfitDetail::where('profit_month', $profitMonth)->delete();
             InvestorMonthlyProfitDetail::insert($details);
@@ -160,12 +186,10 @@ class ProfitCalculatorService
                     'transaction_date' => now(),
                     'total_estimated_profit' => $totalEstimated,
                     'total_actual_profit' => $totalActual,
-                    'total_advance_difference' => $totalVariance,
-                    'total_investor_advance_diff' => round($totalAdvanceDiff, 2), // AH182
-                    'total_investor_profit_due' => $totalActualDue,
-                    'total_investor_retained' => 0, // Phase 5 — filled below
+                    'total_advance_difference' => $totalEstimated - $totalActual, // sectors' total Adv. Profit
+                    'total_investor_profit_due' => $sumOfFinalProfit,             // Σ h
+                    'total_investor_advance_diff' => round(array_sum(array_column($details, 'advance_difference')), 2), // Σ i
                     'my_profit' => $myProfit,
-                    'my_profit_ratio' => round($myProfitRatio, 2),
                     'total_mudaraba_investment' => $totalInvestment,
                     'active_investor_count' => count($details),
                     'status' => 'finalized',
@@ -176,29 +200,17 @@ class ProfitCalculatorService
             );
         });
 
-        // PHASES 5-7 — Retained earnings allocation + net settlement
-        // Pass the user-supplied amount + split (or null to use existing/default)
-        $retainedResult = $this->retainedEarningsService->allocate(
-            $profitMonth,
-            $userId,
-            $retainedEarningsTotal ?? $this->getExistingRetainedEarningsAmount($profitMonth),
-            $investorPct,
-            $myPct,
-        );
-
-        // POST-CALCULATION — Update due ledgers (investor profit, sector profit, M/Y)
+        // Update due ledgers (investor profit, sector profit, M/Y)
         $this->ledgerUpdateService->apply($profitMonth, $myProfit);
 
-        Log::info('Profit calculation completed (8 phases + ledger updates)', [
+        Log::info('Profit calculation completed (legacy distribution rules)', [
             'month' => $profitMonth,
             'investors' => count($details),
             'total_estimated' => $totalEstimated,
             'total_actual' => $totalActual,
-            'total_due' => $totalActualDue,
-            'total_advance' => $totalAdvanceDiff,
-            'retained_total' => $retainedResult['total'],
+            'total_investment' => $totalInvestment,
+            'total_due' => $sumOfFinalProfit,
             'my_profit' => $myProfit,
-            'my_ratio' => round($myProfitRatio, 2),
             'batch_uuid' => $batchUuid,
         ]);
 
@@ -208,12 +220,7 @@ class ProfitCalculatorService
         // events via the Auditable trait, but this entry is the
         // user-intent-level record ("M/Y reconciled month X" — one row
         // per month per user action, regardless of investor count).
-        //
-        // We construct a transient MonthlyProfitSummary model to pass
-        // to AuditService::log so the entity_type / entity_id are
-        // populated correctly. We don't reload from DB (avoids an
-        // extra query) — the model only needs the PK for the audit log.
-        $summaryModel = new MonthlyProfitSummary();
+        $summaryModel = new MonthlyProfitSummary;
         $summaryModel->profit_month = $profitMonth;
         $summaryModel->exists = true; // tell Eloquent this is an existing row
         $summaryModel->setRawAttributes(['profit_month' => $profitMonth]);
@@ -228,9 +235,9 @@ class ProfitCalculatorService
                 'investor_count' => count($details),
                 'total_estimated' => $totalEstimated,
                 'total_actual' => $totalActual,
+                'total_investment' => $totalInvestment,
+                'total_investor_profit_due' => $sumOfFinalProfit,
                 'my_profit' => $myProfit,
-                'my_profit_ratio' => round($myProfitRatio, 2),
-                'retained_total' => $retainedResult['total'],
             ],
             userId: $userId,
         );
@@ -239,28 +246,13 @@ class ProfitCalculatorService
             'summary' => [
                 'total_estimated' => $totalEstimated,
                 'total_actual' => $totalActual,
-                'total_variance' => $totalVariance,
+                'total_variance' => $totalEstimated - $totalActual,
                 'total_investment' => $totalInvestment,
-                'total_investor_due' => $totalActualDue,
-                'total_advance_diff' => round($totalAdvanceDiff, 2),
-                'retained_total' => $retainedResult['total'],
-                'retained_investor' => $retainedResult['investor_portion'],
-                'retained_my' => $retainedResult['my_portion'],
+                'total_investor_due' => $sumOfFinalProfit,
+                'total_advance_diff' => round(array_sum(array_column($details, 'advance_difference')), 2),
                 'my_profit' => $myProfit,
-                'my_profit_ratio' => round($myProfitRatio, 2),
             ],
             'details_count' => count($details),
         ];
-    }
-
-    /**
-     * Get the existing retained earnings amount for a month (if set),
-     * or null to let RetainedEarningsService use its default (200K).
-     */
-    private function getExistingRetainedEarningsAmount(string $profitMonth): ?float
-    {
-        $re = \App\Models\RetainedEarnings::where('profit_month', $profitMonth)->first();
-
-        return $re ? (float) $re->total_amount : null;
     }
 }

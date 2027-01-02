@@ -35,14 +35,13 @@
     @if ($summaries->isNotEmpty())
     <h2>M/Y Profit Summary ({{ $summaries->count() }})</h2>
     <table>
-        <thead><tr><th>Month</th><th class="text-right">Actual (X2)</th><th class="text-right">M/Y Profit (AG184)</th><th class="text-right">Ratio (AG186)</th></tr></thead>
+        <thead><tr><th>Month</th><th class="text-right">Actual Profit</th><th class="text-right">M/Y Profit</th></tr></thead>
         <tbody>
             @foreach ($summaries as $s)
             <tr>
                 <td>{{ $s->profit_month }}</td>
                 <td class="text-right">৳{{ number_format($s->total_actual_profit, 2) }}</td>
                 <td class="text-right">৳{{ number_format($s->my_profit, 2) }}</td>
-                <td class="text-right">{{ $s->my_profit_ratio }}%</td>
             </tr>
             @endforeach
         </tbody>

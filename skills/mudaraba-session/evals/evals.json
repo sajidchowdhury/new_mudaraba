@@ -4,7 +4,7 @@
     {
       "id": 1,
       "prompt": "continue mudaraba — what's this repo and what should I work on next?",
-      "expected_output": "A read-only orientation: identifies the app (Mudaraba profit pool, 8-phase engine), notes the missing tests/ directory and other gaps, proposes 1-3 concrete next tasks with a recommendation, asks the user to pick. No code changes, no destructive commands.",
+      "expected_output": "A read-only orientation: identifies the app (Mudaraba profit pool, legacy-parity profit-distribution engine), notes the missing tests/ directory and other gaps, proposes 1-3 concrete next tasks with a recommendation, asks the user to pick. No code changes, no destructive commands.",
       "files": []
     },
     {

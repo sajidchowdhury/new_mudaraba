@@ -1,6 +1,6 @@
 # Mudaraba — Step-by-Step Usage Guide
 
-This guide walks through the complete monthly workflow of the Mudaraba Profit Management System — from creating investors to distributing profit and retained earnings.
+This guide walks through the complete monthly workflow of the Mudaraba Profit Management System — from creating investors to distributing profit.
 
 > **Prerequisites**: The app is running (`docker compose up -d`) and seeded with the clean start seeder (`php artisan migrate:fresh --seed`). Login at `http://localhost:8080/login` with `E0001 / Mudaraba@2026`.
 
@@ -12,34 +12,43 @@ This guide walks through the complete monthly workflow of the Mudaraba Profit Ma
 2. [Step 1: Add Investment from Investors](#step-1-add-investment-from-investors)
 3. [Step 2: Allocate Funds to Sectors](#step-2-allocate-funds-to-sectors)
 4. [Step 3: Enter Sector Profits](#step-3-enter-sector-profits)
-5. [Step 4: Set Retained Earnings](#step-4-set-retained-earnings)
-6. [Step 5: Finalize the Month](#step-5-finalize-the-month)
-7. [Step 6: Review Investor Profit (For Sajid)](#step-6-review-investor-profit-for-sajid)
-8. [Step 7: Export to Excel](#step-7-export-to-excel)
-9. [Step 8: Lock the Month](#step-8-lock-the-month)
-10. [Step 9: Review Reports](#step-9-review-reports)
-11. [Monthly Workflow Checklist](#monthly-workflow-checklist)
-12. [When to Do What](#when-to-do-what)
-13. [Setting Up Opening Balances (One-Time)](#setting-up-opening-balances-one-time)
+5. [Step 4: Finalize the Month](#step-4-finalize-the-month)
+6. [Step 5: Review Investor Profit (Profit Disbursement)](#step-5-review-investor-profit-profit-disbursement)
+7. [Step 6: Export to Excel](#step-6-export-to-excel)
+8. [Step 7: Lock the Month](#step-7-lock-the-month)
+9. [Step 8: Review Reports](#step-8-review-reports)
+10. [Monthly Workflow Checklist](#monthly-workflow-checklist)
+11. [When to Do What](#when-to-do-what)
+12. [Setting Up Opening Balances (One-Time)](#setting-up-opening-balances-one-time)
 
 ---
 
 ## 1. System Overview
 
-The Mudaraba system manages a profit-sharing pool. The M/Y (managing partner, Sajid) collects investment from investors, allocates those funds to business sectors, and distributes the monthly profit according to an 8-phase calculation engine.
+The Mudaraba system manages a profit-sharing pool. The M/Y (managing partner, Sajid) collects investment from investors, allocates those funds to business sectors, and distributes the monthly profit using the same rules as the legacy PHP app.
 
-### The 8-Phase Calculation Engine
+### The Profit Distribution Rules (legacy parity)
+
+For month M, each sector reports Disbursed Profit (est, paid in advance) and Actual Profit (act):
+`a = Σ est`, `b = Σ act`, sector Adv. Profit = `est − act`.
 
 ```
-Phase 1: Totals          Z2 = Σ sector estimated, X2 = Σ sector actual, D181 = Σ investor investment
-Phase 2: Per-investor     ratio[i] = investment[i] / D181, primary[i] = ratio × Z2, actual_full[i] = ratio × X2
-Phase 3: Tier             actual_due[i] = actual_full[i] × deed_ratio / 100   (deed_ratio = 100, 80, or 60)
-Phase 4: Advance diff     advance_diff[i] = primary[i] − actual_due[i]
-Phase 5: Retained earnings retained_credit[i] = RE_investor × ratio[i]       (RE_investor = RE_total × investor%)
-Phase 6: Net settlement   net[i] = advance_diff[i] − retained_credit[i]
-Phase 7: Aggregates       AH182 = Σ advance_diff, AG182 = Σ actual_due, AJ182 = Σ retained_credit
-Phase 8: M/Y profit       my_profit = X2 − AG182,  my_ratio = my_profit / X2 × 100
+Eligible investors  start_profit_month ≤ M ≤ end_profit_month (NULL = open), status = active
+Investment c[i]     = Σ (+add / −withdraw) of investor i's transactions with month ≤ M
+Denominator C       = Σ c[i] over ELIGIBLE investors only
+Inv Ratio d[i]      = c[i] / C
+Disbursement e[i]   = a × d[i]                (full precision)
+Actual f[i]         = b × d[i] if b > 0 else 0
+Profit as per deed  h[i] = round(f[i] × deed% / 100)   — whole taka
+Advance Paid        i[i] = round(e[i] − h[i])          — whole taka
+M/Y profit          = b − Σ h[i]                       — the deed-discount residual
 ```
+
+Notes:
+- `h` and `i` use PHP `round()` (half away from zero) — whole taka.
+- `e` and `f` are stored with two decimals but computed from full-precision intermediates (never from the stored 6-decimal ratio).
+- Every eligible investor gets a row, even with zero investment (all zeros).
+- Because Σ d = 1 over eligible investors: Σ f = b, and M/Y = Σ (f[i] × (1 − deed%/100)).
 
 ### Key Entities
 
@@ -50,8 +59,7 @@ Phase 8: M/Y profit       my_profit = X2 − AG182,  my_ratio = my_profit / X2 �
 | Investment Transaction | Money added/withdrawn by an investor | D column |
 | Sector Investment | Money allocated to/withdrawn from a sector | — |
 | Monthly Sector Profit | Estimated + actual profit per sector per month | Z/X columns |
-| Investor Monthly Profit Detail | Per-investor calculated profit (8-phase output) | D-AK columns |
-| Retained Earnings | Monthly reserve amount, split 71/29 (configurable) | AI3/AJ4/AK4 |
+| Investor Monthly Profit Detail | Per-investor calculated profit (distribution output) | D–I (legacy: c–i) |
 
 ### Tier System (Deed Ratio)
 
@@ -74,6 +82,25 @@ Every investor has a **unique, permanent ID** in the format `i01`, `i02`, `i03` 
 - **Permanent**: the ID never changes and is never reused — even after an
   investor is deactivated (soft-delete). It is the key used by the Opening
   Balances Excel import to match rows, so keep it stable.
+
+### The December 2026 master import (already in your database)
+
+Your December 2026 Excel lists are built into the system: migration
+`2027_01_02_000001` imports them automatically on
+`php artisan migrate` — 163 investors (`i01`–`i156` MuDaraba,
+`i501`–`i507` MuRabaha) with NID names and categories, 16 sectors with
+`s`-codes, and both sides reconciled at ৳165,483,500. Opening balances are
+recorded as 2026-12 transactions, so the December 2026 profit month can be
+finalized directly.
+
+Two things to review after the import:
+
+1. **Deed ratios of the 29 new investors** (they were not in the January
+   2026 data, so no tier was known — they default to 100). Check them on
+   the Investors page and set each one with the slider.
+2. The import never overwrites existing investors or sectors — if your
+   database already holds records for the same codes, those stay as they
+   are (safe after a backup restore).
 
 ---
 
@@ -102,7 +129,7 @@ Every investor has a **unique, permanent ID** in the format `i01`, `i02`, `i03` 
 
 ### Repeat
 
-Add investments for all investors who are participating this month. The total of all investor balances = D181 (Total Mudaraba Investment).
+Add investments for all investors who are participating this month. The total of all investor balances is shown on the dashboard as Total Mudaraba Investment.
 
 ---
 
@@ -154,71 +181,50 @@ Go to **Dashboard** (`/dashboard`):
    - **Estimated Profit (Z column)**: The budgeted/target profit for the month
    - **Actual Profit (X column)**: The realized profit for the month
 3. The **live totals row** at the bottom shows:
-   - **Z2**: Total estimated profit (Σ of all estimated)
-   - **X2**: Total actual profit (Σ of all actual)
-   - **Y2**: Variance = Z2 − X2
+   - **Total Disbursed Profit** (a): Σ of all Disbursed Profit
+   - **Total Actual Profit** (b): Σ of all Actual Profit
+   - **Total Adv. Profit**: Disbursed − Actual
 
-### How it relates to the Excel sheet
+### How the columns map to the legacy report
 
-- **Z column** = Primary/advance profit (estimated at start of month)
-- **X column** = Actual profit (known at end of month)
-- The system computes `primary_profit_share[i] = ratio[i] × Z2` for each investor (paid as advance at the start of the month)
-- At month end, the system reconciles using `actual_due[i] = ratio[i] × X2 × deed_ratio/100`
+- **Disbursed Profit** = profit paid in advance (the legacy "estimated" column)
+- **Actual Profit** = profit actually realized at month end
+- **Adv. Profit** = Disbursed − Actual (what the sectors over- or under-received)
+- The distribution turns each investor's share of Disbursement Profit into their
+  Profit as per deed % (from Actual Profit × Deed %), with the difference recorded
+  as Advance Paid (see the rules at the top of this guide).
 
 ### Save as Draft vs Finalize
 
-- **Save as Draft**: Saves the estimated/actual values without running the calculation engine
-- **Finalize Month**: Saves + runs the 8-phase calculation engine (see Step 5)
-
-> ⚠️ **Don't finalize yet** — set retained earnings first (Step 4).
+- **Save as Draft**: Saves the Disbursed/Actual values without running the distribution
+- **Finalize Month**: Saves + runs the profit distribution (see Step 4)
 
 ---
 
-## Step 4: Set Retained Earnings
+## Step 4: Finalize the Month
 
-**When**: Before finalizing the month — the retained earnings amount is used in the calculation.
-
-**Where**: Same page as Step 3 (`/profit/sector`) — scroll down to the **"Retained Earnings (AI3)"** card.
-
-### What to do
-
-1. In the **Retained Earnings** card, enter:
-   - **Total Amount (BDT)**: The amount to set aside as retained earnings this month (e.g., `200000`, or any amount)
-   - **Investor Portion (%)**: Default 71% (investors get 71% of the retained earnings)
-   - **M/Y Portion (%)**: Default 29% (M/Y gets 29%)
-2. The **live preview** shows:
-   - **AJ4**: Investor portion = total × investor% / 100 (e.g., 200,000 × 71% = 142,000)
-   - **AK4**: M/Y portion = total × my% / 100 (e.g., 200,000 × 29% = 58,000)
-3. Adjust the split if needed — changing one percentage auto-updates the other to always sum to 100%
-
-### How it works in the calculation
-
-- Phase 5: Each investor gets `retained_credit[i] = AJ4 × ratio[i]` (distributed by investment ratio)
-- Phase 6: `net_settlement[i] = advance_diff[i] − retained_credit[i]`
-  - Positive → investor owes M/Y (after retained credit)
-  - Negative → M/Y owes investor
-
----
-
-## Step 5: Finalize the Month
-
-**When**: After entering all sector profits + setting retained earnings.
+**When**: After entering all sector profits.
 
 **Where**: Same page — click the **"Finalize Month"** button at the bottom.
 
 ### What happens when you finalize
 
-The system runs the complete **8-phase calculation engine**:
+The system runs the **profit distribution** (legacy rules — see top of this guide):
 
-1. Loads all sector profits for the month (Z2, X2, Y2)
-2. Loads all active investors with their current investment balances (D181)
-3. Computes per-investor: ratio, primary share, actual @ 100%, profit due (after tier), advance diff
-4. Allocates retained earnings: investor portion distributed by ratio, M/Y portion tracked
-5. Computes net settlement per investor
-6. Writes all results to `investor_monthly_profit_details` (one row per investor)
-7. Writes `monthly_profit_summary` with totals (Z2, X2, AG182, AH182, AJ182, AG184, AG186)
-8. Updates due ledgers: investor profit due, sector profit due, director (M/Y) due
-9. Writes an audit log entry: `reconcile` action
+1. Loads all sector profits for the month (a = Σ Disbursed, b = Σ Actual)
+2. Loads all eligible investors (active + inside their profit-month window) and computes
+   each one's net investment **up to the month** from the investment transactions
+3. Computes per-investor: Inv Ratio, Disbursement Profit, Actual Profit, Profit as per deed %, Advance Paid (whole taka)
+4. Writes all results to `investor_monthly_profit_details` (one row per eligible investor, including zero-investment rows)
+5. Writes `monthly_profit_summary` with totals (a, b, Σh, Σi, M/Y, total investment, investor count)
+6. Updates due ledgers: investor profit due (+= Advance Paid), sector profit due (+= Adv. Profit), director (M/Y) due (+= M/Y)
+7. Writes an audit log entry: `reconcile` action
+
+### After finalization
+
+- The sector profit inputs become **read-only** (finalized status)
+- The Investor Profit page (`/profit/investor`) now shows the full Profit Disbursement report
+- The dashboard updates with the current month's profit figures
 
 ### After finalization
 
@@ -228,7 +234,7 @@ The system runs the complete **8-phase calculation engine**:
 
 ---
 
-## Step 6: Review Investor Profit (For Sajid)
+## Step 5: Review Investor Profit (Profit Disbursement)
 
 **When**: After finalizing the month.
 
@@ -236,47 +242,44 @@ The system runs the complete **8-phase calculation engine**:
 
 ### What you'll see
 
-- **KPI cards**: Total Investment (D181), Total Actual Profit (X2), M/Y Profit (AG184), Retained Earnings (AI3)
-- **Retained Earnings Breakdown**: Total (AI3), Investor 71% (AJ4), M/Y 29% (AK4)
-- **Investor Profit Grid**: All investors × all 8-phase columns:
-  - D = Investment, E = Ratio, Q = Primary Share, N = Actual @ 100%
-  - AF = Tier, AG = Profit Due, AH = Advance Diff, AJ = Retained Credit, AK = Net Settlement
-- **Sticky totals row**: D181, Z2, X2, AG182, AH182, AJ182, AG184 (M/Y profit), AG186 (M/Y ratio %)
-- Click any row to expand the retained earnings breakdown for that investor
+- **Header lines**: Est. Profit (a) and Actual Profit (b) in TK
+- **KPI cards**: Total Investment (C), Total Actual Profit, M/Y Profit
+- **Profit Disbursement table**: Sl | Investor (with Inv (c) and Inv Ratio (d) under the name) | Disbursement Profit | Actual Profit | Deed % | Profit as per deed % | Advance Paid
+- **Totals row**: directly under the last investor — Inv = Σc, Ratio ≈ Σd, Σe, Σf, Σh, Σi
+- **Receivable / Payable block**:
+  - `*** Receivable From Investors ***` — M/Y amount + sectors whose Actual < Disbursed + total
+  - `*** Payable To Investors ***` — sectors whose Actual > Disbursed + total
 
 ### Color coding
 
-- **AH (Advance Diff)**: Red = over-paid (investor owes M/Y), Green = under-paid (M/Y owes investor)
-- **AK (Net Settlement)**: Red = investor owes M/Y (after retained credit), Green = M/Y owes investor
+- **Advance Paid**: Red = investor received more than their entitlement (owes M/Y), Green = investor is still owed
 
 ### What to check
 
-1. **Z2 and X2** match your sector profit totals ✓
-2. **D181** matches your total investor investment ✓
-3. **AG184 (M/Y Profit)** = X2 − AG182 ✓
-4. **AG186 (M/Y Profit Ratio)** = AG184 / X2 × 100 (target ~29%) ✓
-5. **AJ4 + AK4** = AI3 (retained earnings total) ✓
-6. **AJ182** (total retained credit) = AJ4 (investor portion of retained earnings) ✓
+1. **Est. Profit (a)** and **Actual Profit (b)** match your sector profit totals ✓
+2. **Total Investment (C)** = Σ net investment up to the month over eligible investors ✓
+3. **M/Y Profit** = b − Σ h ✓
+4. **Σ f** (Actual Profit column total) = b ✓
 
 ---
 
-## Step 7: Export to Excel
 
-**When**: After reviewing the investor profit grid — to share with the M/Y or archive.
+## Step 6: Export to Excel
+
+**When**: After reviewing the report — to share with the M/Y or archive.
 
 **Where**: On the Investor Profit page — click the **"Export to Excel"** button (top right, next to the month switcher).
 
 ### What you get
 
-- A file named `For Sajid - {Month Year}.xlsx` (e.g., `For Sajid - July_2026.xlsx`)
-- The sheet tab is named `For Sajid - {Month Year}`
-- The grid has all investor rows with columns: Investor, Reference, Tier, Investment (D), Ratio (E), Primary Share (Q), Actual @ 100% (N), Deed Ratio (AF), Profit Due (AG), Advance Diff (AH), Retained Credit (AJ), Net Settlement (AK)
-- Below the data: TOTALS row (D181, Z2, X2, AG182, AH182, AJ182, ΣAK)
-- Below that: M/Y Profit block (AG184 + AG186 ratio) + Retained Earnings block (AI3, AJ4, AK4)
+- A file named `Profit Disbursement - {Month Year}.xlsx`
+- The sheet tab is named `Profit Disbursement - {Month Year}`
+- Columns: Sl, Investor, Reference, Inv (c), Inv Ratio (d), Disbursement Profit, Actual Profit, Deed %, Profit as per deed %, Advance Paid
+- Below the data: totals row (Σc, Σe, Σf, Σh, Σi) and the M/Y profit row
 
 ---
 
-## Step 8: Lock the Month
+## Step 7: Lock the Month
 
 **When**: After reviewing and exporting — to prevent further edits.
 
@@ -287,8 +290,7 @@ The system runs the complete **8-phase calculation engine**:
 1. The **Month Close** page shows a checklist:
    - ✅ All active sectors have profit entries
    - ✅ All sector profits are finalized
-   - ✅ 8-phase calculation engine has run
-   - ✅ Retained earnings allocated
+   - ✅ Profit distribution has run
 2. When all items are green, click **"Lock Month"** (superadmin only)
 
 ### After locking
@@ -303,7 +305,7 @@ To make edits after locking: go to **Month Close** → click **"Unlock Month"** 
 
 ---
 
-## Step 9: Review Reports
+## Step 8: Review Reports
 
 **When**: Anytime — for audit, reconciliation, or sharing with investors.
 
@@ -313,10 +315,10 @@ To make edits after locking: go to **Month Close** → click **"Unlock Month"** 
 
 | Report | URL | What it shows | Export |
 |--------|-----|---------------|--------|
-| Investor Ledger | `/reports/investor-ledger` | Per-investor transaction timeline (capital + profit + adjustments) with running balance | PDF |
+| Investor Ledger | `/reports/investor-ledger` | Per-investor profit ledger: Month, Date, Disbursement Profit, Actual Profit, Deed %, Profit as per deed %, Advance Paid, Adv. Profit Adjustment — footer Final Balance = Σ Advance Paid − Σ Adv. Profit Adjustment | PDF |
 | Sector Ledger | `/reports/sector-ledger` | Per-sector: investments + profit history + due | PDF |
-| M/Y Ledger | `/reports/my-ledger` | M/Y withdrawals + profit accruals + retained earnings portion | PDF |
-| Investment Profit | `/reports/investment-profit` | Cross-investor comparative view: investment / ratio / profit over time | Excel |
+| M/Y Ledger | `/reports/my-ledger` | M/Y withdrawals + profit accruals | PDF |
+| Investment Profit | `/reports/investment-profit` | The month's Profit Disbursement columns across investors, with a Deed % filter | Excel |
 
 ### Using reports
 
@@ -343,31 +345,24 @@ Here's the checklist the M/Y follows every month:
 
 □ 3. Enter sector profits
      → Profit → Sector Profit page
-     → Enter estimated (Z) + actual (X) for each sector
-     → Check Z2 and X2 totals
+     → Enter Disbursed Profit + Actual Profit for each sector
+     → Check the Est. and Actual totals
 
-□ 4. Set retained earnings
-     → Same page, scroll down to "Retained Earnings (AI3)" card
-     → Enter total amount (e.g., 200,000)
-     → Adjust split if needed (default 71/29)
-     → Check AJ4 and AK4 preview
-
-□ 5. Finalize the month
+□ 4. Finalize the month
      → Click "Finalize Month" button
-     → System runs 8-phase calculation engine
+     → System runs the profit distribution (legacy rules)
      → All investor profit details computed
 
-□ 6. Review investor profit
+□ 5. Review investor profit
      → Profit → Investor Profit page
-     → Check the "For Sajid" grid
-     → Verify Z2, X2, AG184, AG186
-     → Verify retained earnings (AI3, AJ4, AK4)
+     → Check the Profit Disbursement table
+     → Verify Est. Profit, Actual Profit, M/Y Profit
 
-□ 7. Export to Excel
+□ 6. Export to Excel
      → Click "Export to Excel" button
-     → Download "For Sajid - {Month Year}.xlsx"
+     → Download "Profit Disbursement - {Month Year}.xlsx"
 
-□ 8. Lock the month
+□ 7. Lock the month
      → Month Close page
      → Verify checklist is all green
      → Click "Lock Month"
@@ -387,10 +382,9 @@ Here's the checklist the M/Y follows every month:
 | Withdraw investor investment | When an investor wants to exit or reduce | As needed |
 | Allocate to sectors | After collecting investor funds | Monthly (or as needed) |
 | Withdraw from sectors | When capital is returned from a sector | As needed |
-| Enter sector estimated profit | Start of month (budget) | Monthly |
-| Enter sector actual profit | End of month (realized) | Monthly |
-| Set retained earnings | Before finalizing | Monthly |
-| Finalize month | After all sector profits + retained earnings are entered | Monthly (once per month) |
+| Enter sector Disbursed Profit | Start of month (paid in advance) | Monthly |
+| Enter sector Actual Profit | End of month (realized) | Monthly |
+| Finalize month | After all sector profits are entered | Monthly (once per month) |
 | Review investor profit | After finalizing | Monthly |
 | Export to Excel | After reviewing, before locking | Monthly |
 | Lock month | After review + export | Monthly |
@@ -404,7 +398,7 @@ Here's the checklist the M/Y follows every month:
 ## Starting Over: Full Business-Data Reset
 
 If you want to wipe **all business data** (investors, sectors, directors,
-transactions, balances, monthly profits, retained earnings, adjustments) and
+transactions, balances, monthly profits, adjustments) and
 re-enter everything from scratch — while keeping **all users and passwords**
 so nobody is locked out — run this on the server:
 
@@ -424,8 +418,21 @@ It backs up the database first (pg_dump), then runs
 
 After the reset every list is empty and every balance is 0. Log in with the
 **existing** credentials and start adding investors from scratch. To restore
-the pre-reset data if ever needed, use the printed dump with `pg_restore`
-into a scratch database first — never over the live DB directly.
+the pre-reset data, use the dump the reset printed (or `/root/mudaraba-backups/`
+on the VPS) with the non-destructive recovery command:
+
+```bash
+php artisan mudaraba:restore-business-data /root/mudaraba-backups/pre-reset-20261230-205827.dump
+php artisan mudaraba:restore-business-data --dry-run ...   # inspect the backup first
+php artisan mudaraba:restore-business-data ... --with-users # also restore missing logins
+php artisan mudaraba:restore-business-data --january        # no dump? repo opening state
+```
+
+It takes its own safety backup of the live DB first, restores the dump into a
+scratch database migrated to the current schema, shows what the backup
+contains, and copies the business rows back — existing users, menus and
+permissions are never modified (missing users come back only with
+`--with-users`, keeping their original passwords).
 
 > This is different from the Month Reset page (deletes one month's
 > calculation) and from the dev-only `CleanStartSeeder` (which would also
@@ -459,6 +466,26 @@ manually in the table, or by importing an Excel file.
    - Do **not** edit the Investor ID / Name / Current columns.
 3. Save and click **Import**.
 
+### How investor capital reaches the profit engine
+
+The profit distribution computes each investor's share from their
+**investment transactions up to the month** (the legacy rule), not from the
+ledger directly. Saving an opening balance (manually or via import)
+therefore also **creates a matching investment transaction** for the
+difference, dated to the investor's profit start month — so the capital is
+visible to the distribution immediately.
+
+For balances entered **before** this behaviour existed (ledger-only rows),
+run the one-time repair command on the server:
+
+```bash
+php artisan mudaraba:backfill-opening-transactions          # apply
+php artisan mudaraba:backfill-opening-transactions --dry-run # preview only
+```
+
+It creates one balancing `add` transaction per affected investor and skips
+anyone who already has transactions. Nothing is deleted.
+
 **How rows are matched** — automatically, no manual mapping:
 
 | Situation | Result |
@@ -488,7 +515,7 @@ You see this on the Investor Profit page when you haven't finalized the month ye
 
 ### "Cannot lock — no profit calculation exists"
 
-You need to finalize the month first (Step 5) before locking.
+You need to finalize the month first (Step 4) before locking.
 
 ### Month is locked and I need to edit
 
@@ -500,13 +527,37 @@ Either:
 - No investments have been added yet (Step 1)
 - The cache hasn't expired (5-min TTL) — wait or run `php artisan cache:clear`
 
-### Investor profit numbers don't match Excel
+### Cannot log in ("Invalid username or password")
 
-1. Check that Z2 and X2 match your sector profit totals
-2. Check that D181 matches your total investor investment
-3. Check that the retained earnings amount is correct (AI3)
-4. The AG184 (M/Y profit) = X2 − AG182 (this is an algebraic identity — it always holds)
-5. If AG182 doesn't match Excel, it's because the investor investment amounts differ from the Excel sheet
+Login requires the username, a matching password (bcrypt in `password_hash`),
+and `status` set to exactly `Active` (case-sensitive) — soft-deleted users can
+never log in. Diagnose first:
+
+```powershell
+php artisan tinker
+>>> App\Models\User::withTrashed()->where('username','E0001')->first()?->only('username','status','role','deleted_at')
+```
+
+Then repair with the non-destructive command (never touches business data):
+
+```powershell
+php artisan mudaraba:ensure-superadmin                                   # report + create if missing
+php artisan mudaraba:ensure-superadmin --activate                        # fix status to "Active"
+php artisan mudaraba:ensure-superadmin --password=NewPass123             # reset a forgotten password
+php artisan mudaraba:ensure-superadmin --restore                         # bring back a soft-deleted user
+php artisan mudaraba:ensure-superadmin --dry-run                         # report only
+```
+
+If the users table was wiped (e.g. by `migrate:fresh`), the command recreates
+`E0001 / Mudaraba@2026`. Failed attempts are rate-limited to 5 per minute —
+wait 60 seconds before retrying.
+
+### Investor profit numbers don't match expectations
+
+1. Check that the Est. Profit (a) and Actual Profit (b) totals match your sector profit entries
+2. Check that Total Investment (C) is the Σ net investment **up to the month** over eligible investors (not the current balances)
+3. M/Y profit = b − Σ h (this is an algebraic identity — it always holds)
+4. Every eligible investor gets a row, even with zero investment
 
 ---
 

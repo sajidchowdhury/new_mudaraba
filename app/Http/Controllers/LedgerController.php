@@ -4,13 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\Director;
 use App\Models\DirectorTransaction;
-use App\Models\InvestmentTransaction;
 use App\Models\Investor;
 use App\Models\InvestorMonthlyProfitDetail;
 use App\Models\MonthlyProfitSummary;
 use App\Models\MonthlySectorProfit;
 use App\Models\ProfitAdjustment;
-use App\Models\RetainedEarnings;
 use App\Models\Sector;
 use App\Models\SectorInvestment;
 use Illuminate\Http\Request;
@@ -20,8 +18,9 @@ use Inertia\Response;
 class LedgerController extends Controller
 {
     /**
-     * Display the investor ledger report — a unified timeline of all
-     * capital movements, profit distributions, and adjustments for an investor.
+     * Display the investor ledger report — the legacy investor profit
+     * report: one row per month with the distribution columns and the
+     * advance profit adjustments, ending in a final balance.
      */
     public function investorLedger(Request $request): Response
     {
@@ -35,42 +34,27 @@ class LedgerController extends Controller
         $ledger = [];
         $investor = null;
         $openingBalance = 0;
-        $openingProfitDue = 0;
 
         if ($selectedId) {
             $investor = Investor::with(['dueLedger', 'profitDueLedger'])->select(['id', 'name', 'reference', 'deed_ratio', 'mobile', 'address', 'status', 'start_profit_month', 'end_profit_month'])->find($selectedId);
 
             if ($investor) {
                 $openingBalance = (float) ($investor->dueLedger?->due ?? 0);
-                $openingProfitDue = (float) ($investor->profitDueLedger?->due ?? 0);
 
-                // 1. Investment transactions (capital add/withdraw)
-                $txQuery = InvestmentTransaction::where('investor_id', $selectedId)
-                    ->with('creator:id,username');
+                // Advance profit adjustments targeting this investor,
+                // bucketed by profit month (they reduce the investor's due)
+                $adjQuery = ProfitAdjustment::where('investor_id', $selectedId);
                 if ($dateFrom) {
-                    $txQuery->where('transaction_date', '>=', $dateFrom);
+                    $adjQuery->where('profit_month', '>=', $dateFrom);
                 }
                 if ($dateTo) {
-                    $txQuery->where('transaction_date', '<=', $dateTo);
+                    $adjQuery->where('profit_month', '<=', $dateTo);
                 }
-                $transactions = $txQuery->orderBy('transaction_date')->get();
+                $adjustmentsByMonth = $adjQuery->get()
+                    ->groupBy(fn (ProfitAdjustment $adj) => $adj->profit_month?->format('Y-m-d') ?? $adj->transaction_date?->format('Y-m-d'))
+                    ->map(fn ($group) => (float) $group->sum('amount'));
 
-                foreach ($transactions as $tx) {
-                    $signedAmount = $tx->signedAmount();
-                    $ledger[] = [
-                        'date' => $tx->transaction_date?->format('Y-m-d'),
-                        'type' => 'capital',
-                        'subtype' => $tx->type->value,
-                        'description' => $tx->type->value === 'add' ? 'Investment Added' : 'Investment Withdrawn',
-                        'amount' => $signedAmount,
-                        'amount_display' => abs($signedAmount),
-                        'is_positive' => $signedAmount > 0,
-                        'remarks' => $tx->remarks,
-                        'created_by' => $tx->creator?->username ?? '—',
-                    ];
-                }
-
-                // 2. Monthly profit details (profit distribution)
+                // Monthly profit details — legacy investor report rows
                 $profitQuery = InvestorMonthlyProfitDetail::where('investor_id', $selectedId);
                 if ($dateFrom) {
                     $profitQuery->where('profit_month', '>=', $dateFrom);
@@ -81,85 +65,48 @@ class LedgerController extends Controller
                 $profitDetails = $profitQuery->orderBy('profit_month')->get();
 
                 foreach ($profitDetails as $detail) {
+                    $advancePaid = (float) $detail->advance_difference;
+                    $adjustment = $adjustmentsByMonth->get($detail->profit_month, 0.0);
+
                     $ledger[] = [
-                        'date' => $detail->profit_month,
-                        'type' => 'profit',
-                        'subtype' => 'distribution',
-                        'description' => "Profit Distribution (Tier {$detail->deed_ratio}%)",
-                        'amount' => (float) $detail->actual_profit_due,
-                        'amount_display' => (float) $detail->actual_profit_due,
-                        'is_positive' => true,
-                        'remarks' => "Primary: {$detail->primary_profit_share}, Advance Diff: {$detail->advance_difference}, Retained: {$detail->retained_earnings_credit}",
-                        'created_by' => '—',
+                        'month' => $detail->profit_month,
+                        'date' => $detail->transaction_date?->format('Y-m-d'),
+                        'disbursement_profit' => (float) $detail->primary_profit_share,
+                        'actual_profit' => (float) $detail->actual_profit_at_full,
+                        'deed_ratio' => (float) $detail->deed_ratio,
+                        'profit_per_deed' => (float) $detail->actual_profit_due,
+                        'advance_paid' => $advancePaid,
+                        'adjustment' => $adjustment,
                     ];
+                }
 
-                    // Also show the advance difference as a separate entry
-                    if ((float) $detail->advance_difference != 0) {
-                        $ledger[] = [
-                            'date' => $detail->profit_month,
-                            'type' => 'adjustment',
-                            'subtype' => 'advance_diff',
-                            'description' => 'Advance Difference (AH)',
-                            'amount' => -(float) $detail->advance_difference,
-                            'amount_display' => abs((float) $detail->advance_difference),
-                            'is_positive' => (float) $detail->advance_difference < 0,
-                            'remarks' => 'Over-payment settlement',
-                            'created_by' => '—',
-                        ];
+                // Months that only carry an adjustment (no distribution row)
+                foreach ($adjustmentsByMonth as $month => $amount) {
+                    if ($amount == 0) {
+                        continue;
                     }
-
-                    // Retained earnings credit
-                    if ((float) $detail->retained_earnings_credit > 0) {
+                    $alreadyCovered = array_filter($ledger, fn ($row) => $row['month'] === $month);
+                    if ($alreadyCovered === []) {
                         $ledger[] = [
-                            'date' => $detail->profit_month,
-                            'type' => 'retained',
-                            'subtype' => 'retained_credit',
-                            'description' => 'Retained Earnings Credit (AJ)',
-                            'amount' => (float) $detail->retained_earnings_credit,
-                            'amount_display' => (float) $detail->retained_earnings_credit,
-                            'is_positive' => true,
-                            'remarks' => '71% investor portion',
-                            'created_by' => '—',
+                            'month' => $month,
+                            'date' => $month,
+                            'disbursement_profit' => 0.0,
+                            'actual_profit' => 0.0,
+                            'deed_ratio' => 0.0,
+                            'profit_per_deed' => 0.0,
+                            'advance_paid' => 0.0,
+                            'adjustment' => $amount,
                         ];
                     }
                 }
 
-                // 3. Profit adjustments (Fund A/B/Direct)
-                $adjQuery = ProfitAdjustment::where('investor_id', $selectedId);
-                if ($dateFrom) {
-                    $adjQuery->where('transaction_date', '>=', $dateFrom);
-                }
-                if ($dateTo) {
-                    $adjQuery->where('transaction_date', '<=', $dateTo);
-                }
-                $adjustments = $adjQuery->orderBy('transaction_date')->get();
-
-                foreach ($adjustments as $adj) {
-                    $ledger[] = [
-                        'date' => $adj->transaction_date?->format('Y-m-d'),
-                        'type' => 'adjustment',
-                        'subtype' => $adj->type->value,
-                        'description' => "{$adj->type->label()} Adjustment",
-                        'amount' => -(float) $adj->amount,
-                        'amount_display' => (float) $adj->amount,
-                        'is_positive' => false,
-                        'remarks' => $adj->remarks,
-                        'created_by' => $adj->creator?->username ?? '—',
-                    ];
-                }
-
-                // Sort by date
-                usort($ledger, fn ($a, $b) => strcmp($a['date'], $b['date']));
-
-                // Compute running balance
-                $running = 0;
-                foreach ($ledger as &$entry) {
-                    $running += $entry['amount'];
-                    $entry['running_balance'] = $running;
-                }
-                unset($entry);
+                // Sort by month
+                usort($ledger, fn ($a, $b) => strcmp($a['month'], $b['month']));
             }
         }
+
+        $totalAdvancePaid = array_sum(array_column($ledger, 'advance_paid'));
+        $totalAdjustment = array_sum(array_column($ledger, 'adjustment'));
 
         return Inertia::render('Reports/InvestorLedger', [
             'investors' => $investors->map(fn (Investor $i) => [
@@ -175,7 +122,6 @@ class LedgerController extends Controller
                 'reference' => $investor->reference,
                 'deed_ratio' => $investor->deed_ratio,
                 'opening_balance' => $openingBalance,
-                'opening_profit_due' => $openingProfitDue,
             ] : null,
             'ledger' => $ledger,
             'filters' => [
@@ -184,9 +130,9 @@ class LedgerController extends Controller
             ],
             'summary' => [
                 'total_entries' => count($ledger),
-                'total_inflow' => array_sum(array_map(fn ($e) => $e['amount'] > 0 ? $e['amount'] : 0, $ledger)),
-                'total_outflow' => abs(array_sum(array_map(fn ($e) => $e['amount'] < 0 ? $e['amount'] : 0, $ledger))),
-                'net_balance' => array_sum(array_map(fn ($e) => $e['amount'], $ledger)),
+                'total_advance_paid' => $totalAdvancePaid,
+                'total_adjustment' => $totalAdjustment,
+                'final_balance' => $totalAdvancePaid - $totalAdjustment,
             ],
         ]);
     }
@@ -252,17 +198,17 @@ class LedgerController extends Controller
                 $profits = $profitQuery->orderBy('profit_month')->get();
 
                 foreach ($profits as $p) {
-                    $variance = (float) $p->estimated_profit - (float) $p->actual_profit;
+                    $adv = (float) $p->estimated_profit - (float) $p->actual_profit;
 
                     $ledger[] = [
                         'date' => $p->profit_month,
                         'type' => 'profit',
                         'subtype' => 'estimated',
-                        'description' => "Estimated Profit (Z) — {$p->status->label()}",
+                        'description' => "Disbursed Profit — {$p->status->label()}",
                         'amount' => (float) $p->estimated_profit,
                         'amount_display' => (float) $p->estimated_profit,
                         'is_positive' => true,
-                        'remarks' => 'Primary shared profit estimate',
+                        'remarks' => 'Disbursed (advance) profit for the sector',
                         'created_by' => $p->creator?->username ?? '—',
                     ];
 
@@ -271,7 +217,7 @@ class LedgerController extends Controller
                             'date' => $p->profit_month,
                             'type' => 'profit',
                             'subtype' => 'actual',
-                            'description' => 'Actual Profit (X)',
+                            'description' => 'Actual Profit',
                             'amount' => (float) $p->actual_profit,
                             'amount_display' => (float) $p->actual_profit,
                             'is_positive' => true,
@@ -280,16 +226,16 @@ class LedgerController extends Controller
                         ];
                     }
 
-                    if ($variance != 0) {
+                    if ($adv != 0) {
                         $ledger[] = [
                             'date' => $p->profit_month,
                             'type' => 'variance',
                             'subtype' => 'advance_diff',
-                            'description' => 'Variance (Y = Z − X)',
-                            'amount' => -$variance,
-                            'amount_display' => abs($variance),
-                            'is_positive' => $variance < 0,
-                            'remarks' => $variance > 0 ? 'Over-paid in advance' : 'Under-paid',
+                            'description' => 'Adv. Profit (Disbursed − Actual)',
+                            'amount' => -$adv,
+                            'amount_display' => abs($adv),
+                            'is_positive' => $adv < 0,
+                            'remarks' => $adv > 0 ? 'Over-paid in advance' : 'Under-paid',
                             'created_by' => '—',
                         ];
                     }
@@ -360,8 +306,7 @@ class LedgerController extends Controller
 
     /**
      * Display the M/Y (director) ledger report — a unified timeline of all
-     * director transactions, M/Y profit from monthly summaries, and
-     * retained earnings (29% portion).
+     * director transactions and M/Y profit from monthly summaries.
      */
     public function myLedger(Request $request): Response
     {
@@ -423,27 +368,11 @@ class LedgerController extends Controller
                             'date' => $summary->profit_month,
                             'type' => 'profit',
                             'subtype' => 'my_profit',
-                            'description' => 'M/Y Profit (AG184)',
+                            'description' => 'M/Y Profit',
                             'amount' => (float) $summary->my_profit,
                             'amount_display' => (float) $summary->my_profit,
                             'is_positive' => true,
-                            'remarks' => 'Ratio: '.(float) $summary->my_profit_ratio.'% | Actual: '.(float) $summary->total_actual_profit,
-                            'created_by' => '—',
-                        ];
-                    }
-
-                    // Retained earnings 29% portion (AK4)
-                    $retained = RetainedEarnings::where('profit_month', $summary->profit_month)->first();
-                    if ($retained && (float) $retained->my_portion_amount > 0) {
-                        $ledger[] = [
-                            'date' => $summary->profit_month,
-                            'type' => 'retained',
-                            'subtype' => 'my_portion',
-                            'description' => 'Retained Earnings M/Y Portion (AK4)',
-                            'amount' => (float) $retained->my_portion_amount,
-                            'amount_display' => (float) $retained->my_portion_amount,
-                            'is_positive' => true,
-                            'remarks' => '29% of '.(float) $retained->total_amount,
+                            'remarks' => 'Actual: '.(float) $summary->total_actual_profit,
                             'created_by' => '—',
                         ];
                     }
@@ -490,11 +419,9 @@ class LedgerController extends Controller
     }
 
     /**
-     * Display the Investment Profit Report — a cross-investor comparative view
-     * showing investment, ratio, profit due, and profit ratio over time.
-     *
-     * Unlike the per-investor ledger (7.2), this report compares ALL investors
-     * side-by-side for a selected month, with optional tier filter.
+     * Display the Investment Profit Report — the month's profit
+     * distribution across investors (the legacy Profit Disbursement
+     * columns), with an optional Deed % filter.
      */
     public function investmentProfit(Request $request): Response
     {
@@ -502,75 +429,46 @@ class LedgerController extends Controller
         $month = date('Y-m-01', strtotime($month));
         $tierFilter = $request->get('tier', 'all');
 
-        // Load all active investors with their due ledger
-        $investorQuery = Investor::where('status', 'active')
-            ->with(['dueLedger', 'profitDueLedger']);
+        // Load profit details for this month (Sl order = investor id)
+        $detailsQuery = InvestorMonthlyProfitDetail::where('profit_month', $month)
+            ->with('investor:id,name,reference,deed_ratio')
+            ->orderBy('investor_id');
 
         if ($tierFilter !== 'all') {
-            $investorQuery->where('deed_ratio', $tierFilter);
+            $detailsQuery->where('deed_ratio', $tierFilter);
         }
 
-        $investors = $investorQuery->orderByDesc('name')->get();
-
-        // Load profit details for this month
-        $details = InvestorMonthlyProfitDetail::where('profit_month', $month)
-            ->get()
-            ->keyBy('investor_id');
+        $details = $detailsQuery->get();
 
         // Load monthly summary for totals
         $summary = MonthlyProfitSummary::find($month);
 
-        // Build the comparative grid
-        $grid = [];
-        foreach ($investors as $investor) {
-            $detail = $details->get($investor->id);
-            $investment = (float) ($investor->dueLedger?->due ?? 0);
-
-            if ($investment <= 0 && ! $detail) {
-                continue; // Skip investors with no investment AND no profit detail
-            }
-
-            $grid[] = [
-                'investor_id' => $investor->id,
-                'name' => $investor->name,
-                'reference' => $investor->reference,
-                'deed_ratio' => $investor->deed_ratio,
-                'investment' => $investment,
-                'investment_ratio' => $detail ? (float) $detail->investment_ratio : 0,
-                'primary_profit_share' => $detail ? (float) $detail->primary_profit_share : 0,
-                'actual_profit_due' => $detail ? (float) $detail->actual_profit_due : 0,
-                'advance_difference' => $detail ? (float) $detail->advance_difference : 0,
-                'retained_credit' => $detail ? (float) $detail->retained_earnings_credit : 0,
-                'net_settlement' => $detail ? (float) $detail->net_settlement : 0,
-                'profit_ratio' => $detail && $detail->actual_profit_at_full > 0
-                    ? round(((float) $detail->actual_profit_due / (float) $detail->actual_profit_at_full) * 100, 2)
-                    : 0,
-                'has_detail' => (bool) $detail,
-            ];
-        }
-
-        // Sort by investment descending
-        usort($grid, fn ($a, $b) => $b['investment'] <=> $a['investment']);
-
-        // Compute totals
-        $totalInvestment = array_sum(array_column($grid, 'investment'));
-        $totalProfitDue = array_sum(array_column($grid, 'actual_profit_due'));
-        $totalAdvanceDiff = array_sum(array_column($grid, 'advance_difference'));
-        $totalRetained = array_sum(array_column($grid, 'retained_credit'));
+        // Build the comparative grid — legacy Profit Disbursement columns
+        $grid = $details->map(fn ($d) => [
+            'investor_id' => $d->investor_id,
+            'name' => $d->investor?->name ?? '—',
+            'reference' => $d->investor?->reference,
+            'deed_ratio' => $d->investor?->deed_ratio ?? $d->deed_ratio,
+            'investment' => (float) $d->investment,                 // Inv (c)
+            'investment_ratio' => (float) $d->investment_ratio,     // Inv Ratio (d)
+            'primary_profit_share' => (float) $d->primary_profit_share, // Disbursement Profit (e)
+            'actual_profit_at_full' => (float) $d->actual_profit_at_full, // Actual Profit (f)
+            'actual_profit_due' => (float) $d->actual_profit_due,   // Profit as per deed % (h)
+            'advance_difference' => (float) $d->advance_difference, // Advance Paid (i)
+        ])->all();
 
         return Inertia::render('Reports/InvestmentProfit', [
             'month' => $month,
             'monthLabel' => date('F, Y', strtotime($month)),
             'grid' => $grid,
             'totals' => [
-                'investment' => $totalInvestment,
-                'profit_due' => $totalProfitDue,
-                'advance_diff' => $totalAdvanceDiff,
-                'retained' => $totalRetained,
-                'investor_count' => count($grid),
-                'my_profit' => $summary ? (float) $summary->my_profit : 0,
-                'my_profit_ratio' => $summary ? (float) $summary->my_profit_ratio : 0,
-                'total_actual' => $summary ? (float) $summary->total_actual_profit : 0,
+                'investment' => (float) ($summary->total_mudaraba_investment ?? 0),   // C
+                'total_estimated' => (float) ($summary->total_estimated_profit ?? 0), // a
+                'total_actual' => (float) ($summary->total_actual_profit ?? 0),       // b
+                'profit_due' => (float) ($summary->total_investor_profit_due ?? 0),   // Σ h
+                'advance_diff' => (float) ($summary->total_investor_advance_diff ?? 0), // Σ i
+                'my_profit' => (float) ($summary->my_profit ?? 0),
+                'investor_count' => $summary ? (int) $summary->active_investor_count : count($grid),
             ],
             'tierFilter' => $tierFilter,
             'hasData' => count($grid) > 0,

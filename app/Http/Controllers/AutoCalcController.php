@@ -8,13 +8,11 @@ use App\Exports\AutoCalcTemplateExport;
 use App\Models\InvestmentTransaction;
 use App\Models\Investor;
 use App\Models\MonthlySectorProfit;
-use App\Models\RetainedEarnings;
 use App\Models\Sector;
 use App\Models\SectorInvestment;
 use App\Services\ProfitCalculatorService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -55,7 +53,8 @@ class AutoCalcController extends Controller
     /**
      * Upload the filled Excel template and process it.
      *
-     * Parses each sheet, creates all transactions, runs the 8-phase engine.
+     * Parses each sheet, creates all transactions, runs the profit
+     * distribution.
      */
     public function upload(Request $request): RedirectResponse
     {
@@ -77,14 +76,13 @@ class AutoCalcController extends Controller
                 'investors_skipped' => 0,
                 'sectors_processed' => 0,
                 'sectors_skipped' => 0,
-                'retained_earnings_set' => false,
                 'calculation_run' => false,
                 'errors' => [],
             ];
 
             // ── 1. Process Investors sheet ────────────────────────────
             $investorSheet = $spreadsheet->getSheetByName('Investors');
-            if (!$investorSheet) {
+            if (! $investorSheet) {
                 return redirect()->back()->with('error', 'Sheet "Investors" not found in the uploaded file.');
             }
             $investorData = $investorSheet->toArray();
@@ -95,14 +93,16 @@ class AutoCalcController extends Controller
 
                 if (empty($name) || $newInvestment <= 0) {
                     $results['investors_skipped']++;
+
                     continue;
                 }
 
                 // Find investor by name
                 $investor = Investor::where('name', $name)->first();
-                if (!$investor) {
+                if (! $investor) {
                     $results['errors'][] = "Investor '{$name}' not found — skipped";
                     $results['investors_skipped']++;
+
                     continue;
                 }
 
@@ -124,7 +124,7 @@ class AutoCalcController extends Controller
 
             // ── 2. Process Sectors sheet ─────────────────────────────
             $sectorSheet = $spreadsheet->getSheetByName('Sectors');
-            if (!$sectorSheet) {
+            if (! $sectorSheet) {
                 return redirect()->back()->with('error', 'Sheet "Sectors" not found in the uploaded file.');
             }
             $sectorData = $sectorSheet->toArray();
@@ -140,9 +140,10 @@ class AutoCalcController extends Controller
                 }
 
                 $sector = Sector::where('name', $name)->first();
-                if (!$sector) {
+                if (! $sector) {
                     $results['errors'][] = "Sector '{$name}' not found — skipped";
                     $results['sectors_skipped']++;
+
                     continue;
                 }
 
@@ -179,38 +180,17 @@ class AutoCalcController extends Controller
                 }
             }
 
-            // ── 3. Process Retained Earnings sheet ───────────────────
-            $reSheet = $spreadsheet->getSheetByName('Retained Earnings');
-            $reTotal = 200000.0;
-            $reInvestorPct = 71.0;
-            $reMyPct = 29.0;
-
-            if ($reSheet) {
-                $reData = $reSheet->toArray();
-                // Row 2: Month, Row 3: Total Amount, Row 4: Investor %, Row 5: M/Y %
-                $reTotal = (float) ($reData[2][1] ?? 200000);
-                $reInvestorPct = (float) ($reData[3][1] ?? 71);
-                $reMyPct = (float) ($reData[4][1] ?? 29);
-                $results['retained_earnings_set'] = true;
-            }
-
-            // ── 4. Run the 8-phase calculation engine ─────────────────
+            // ── 3. Run the profit distribution ────────────────────────
             // Only if at least one sector has profit data
             $hasProfits = MonthlySectorProfit::where('profit_month', $month)
                 ->where(function ($q) {
                     $q->where('estimated_profit', '>', 0)
-                      ->orWhere('actual_profit', '>', 0);
+                        ->orWhere('actual_profit', '>', 0);
                 })
                 ->exists();
 
             if ($hasProfits) {
-                $calcResult = $this->profitCalculator->calculate(
-                    $month,
-                    $userId,
-                    $reTotal,
-                    $reInvestorPct,
-                    $reMyPct,
-                );
+                $calcResult = $this->profitCalculator->calculate($month, $userId);
 
                 $results['calculation_run'] = true;
                 $results['summary'] = $calcResult['summary'];
@@ -226,9 +206,10 @@ class AutoCalcController extends Controller
 
         } catch (\Exception $e) {
             Log::error('Auto-calc upload failed', ['error' => $e->getMessage()]);
+
             return redirect()
                 ->back()
-                ->with('error', 'Upload failed: ' . $e->getMessage());
+                ->with('error', 'Upload failed: '.$e->getMessage());
         }
     }
 }

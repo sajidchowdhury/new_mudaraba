@@ -11,12 +11,17 @@ use Illuminate\Support\Facades\Log;
 /**
  * LedgerUpdateService — post-calculation ledger synchronization.
  *
- * After the 8-phase ProfitCalculatorService completes, this service updates
- * the due ledgers to reflect the computed profit distribution:
+ * After the ProfitCalculatorService completes, this service updates
+ * the due ledgers to reflect the computed profit distribution (the
+ * legacy app's post-save ledger updates):
  *
- * 1. INVESTOR PROFIT DUE LEDGER — advance_difference (AH) per investor
- * 2. SECTOR PROFIT DUE LEDGER — variance (Y = Z − X) per sector
- * 3. DIRECTOR (M/Y) DUE LEDGER — M/Y profit (AG184)
+ * 1. INVESTOR PROFIT DUE LEDGER — += Advance Paid (advance_difference, i)
+ * 2. SECTOR PROFIT DUE LEDGER   — += Adv. Profit (est_s − act_s) per sector
+ * 3. DIRECTOR (M/Y) DUE LEDGER  — += M/Y profit
+ *
+ * A monthly row is written for EVERY investor and EVERY sector of the
+ * month — even when the amount is 0 — mirroring the legacy app, which
+ * stores a row per investor and sector of each saved month.
  *
  * Rollback-on-re-finalize: reads old values from monthly due tables BEFORE
  * the new calculation, reverses them, then applies the new values.
@@ -37,11 +42,11 @@ class LedgerUpdateService
             return; // First finalization — nothing to roll back
         }
 
-        // 1. Rollback investor profit due ledgers (old advance_difference)
+        // 1. Rollback investor profit due ledgers (old Advance Paid)
         foreach ($oldDetails as $detail) {
-            $oldAdvanceDiff = (float) $detail->advance_difference;
-            if ($oldAdvanceDiff != 0) {
-                $this->updateInvestorProfitDue($detail->investor_id, -$oldAdvanceDiff, $profitMonth);
+            $oldAdvancePaid = (float) $detail->advance_difference;
+            if ($oldAdvancePaid != 0) {
+                $this->updateInvestorProfitDue($detail->investor_id, -$oldAdvancePaid, $profitMonth);
             }
         }
 
@@ -72,37 +77,44 @@ class LedgerUpdateService
     }
 
     /**
-     * Apply new ledger entries after calculation (called AFTER Phases 1-8 complete).
+     * Apply new ledger entries after calculation.
+     *
+     * A monthly row is written for EVERY investor detail row and EVERY
+     * sector profit row of the month — even when the amount is 0 — so the
+     * monthly tables carry a row per investor/sector like the legacy app.
      *
      * @param  string  $profitMonth  'YYYY-MM-DD' (1st of month)
-     * @param  float  $myProfit  M/Y profit (AG184)
+     * @param  float  $myProfit  M/Y profit
      */
     public function apply(string $profitMonth, float $myProfit): void
     {
-        // 1. Apply investor profit due ledgers (new advance_difference)
+        // 1. Apply investor profit due ledgers (Advance Paid, i)
         $details = InvestorMonthlyProfitDetail::where('profit_month', $profitMonth)->get();
 
         foreach ($details as $detail) {
-            $advanceDiff = (float) $detail->advance_difference;
-            if ($advanceDiff != 0) {
-                $this->updateInvestorProfitDue($detail->investor_id, $advanceDiff, $profitMonth);
+            $advancePaid = (float) $detail->advance_difference;
+            $this->upsertMonthly('investor_profit_monthly_due', 'investor_id', $detail->investor_id, $advancePaid, $profitMonth);
+            if ($advancePaid != 0) {
+                $this->upsertCumulative('investor_profit_due_ledger', 'investor_id', $detail->investor_id, $advancePaid);
             }
         }
 
-        // 2. Apply sector profit due ledgers (new Y = Z - X per sector)
+        // 2. Apply sector profit due ledgers (Adv. Profit = est − act per sector)
         $sectorProfits = MonthlySectorProfit::forMonth($profitMonth)->get();
         foreach ($sectorProfits as $sp) {
-            $variance = (float) $sp->estimated_profit - (float) $sp->actual_profit;
-            if ($variance != 0) {
-                $this->updateSectorProfitDue($sp->sector_id, $variance, $profitMonth);
+            $adv = (float) $sp->estimated_profit - (float) $sp->actual_profit;
+            $this->upsertMonthly('sector_profit_monthly_due', 'sector_id', $sp->sector_id, $adv, $profitMonth);
+            if ($adv != 0) {
+                $this->upsertCumulative('sector_profit_due_ledger', 'sector_id', $sp->sector_id, $adv);
             }
         }
 
         // 3. Apply M/Y profit to director due ledger
-        if ($myProfit != 0) {
-            $myDirector = Director::where('is_my', true)->first();
-            if ($myDirector) {
-                $this->updateDirectorDue($myDirector->id, $myProfit, $profitMonth);
+        $myDirector = Director::where('is_my', true)->first();
+        if ($myDirector) {
+            $this->upsertMonthly('director_monthly_due', 'director_id', $myDirector->id, $myProfit, $profitMonth);
+            if ($myProfit != 0) {
+                $this->upsertCumulative('director_due_ledger', 'director_id', $myDirector->id, $myProfit);
             }
         }
 
