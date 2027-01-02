@@ -152,7 +152,7 @@ export default function InvestorShow({ investor, stats, recentTransactions, rece
                         <Card>
                             <CardHeader>
                                 <CardTitle>Recent Transactions</CardTitle>
-                                <CardDescription>Last {recentTransactions.length} capital movements (add/withdraw).</CardDescription>
+                                <CardDescription>Last {recentTransactions.length} capital movements (invest/return).</CardDescription>
                             </CardHeader>
                             <CardContent className="p-0">
                                 <div className="rounded-lg border border-border overflow-x-auto">
@@ -176,9 +176,9 @@ export default function InvestorShow({ investor, stats, recentTransactions, rece
                                                         <TableCell className="font-num">{t.transaction_date}</TableCell>
                                                         <TableCell>
                                                             {t.type === "add" ? (
-                                                                <Badge variant="success"><ArrowUpCircle className="size-3" /> Add</Badge>
+                                                                <Badge variant="success"><ArrowUpCircle className="size-3" /> Invest</Badge>
                                                             ) : (
-                                                                <Badge variant="danger"><ArrowDownCircle className="size-3" /> Withdraw</Badge>
+                                                                <Badge variant="danger"><ArrowDownCircle className="size-3" /> Return</Badge>
                                                             )}
                                                         </TableCell>
                                                         <TableCell className={cn("text-right font-num font-medium", t.type === "add" ? "text-success" : "text-danger")}>

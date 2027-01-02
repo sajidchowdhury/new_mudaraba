@@ -5,6 +5,7 @@ import { AuthenticatedLayout } from "@/Components/layout";
 import {
     Card, CardContent, CardDescription, CardHeader, CardTitle,
     Button, Badge, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+    Combobox, type ComboboxOption, MonthPicker, DatePicker,
 } from "@/Components/ui";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/Components/ui";
 import {
@@ -116,6 +117,13 @@ export default function InvestmentsIndex({ transactions, investors, filters, can
         ? data.type === "add" ? previewBalance + amount : previewBalance - amount
         : null;
 
+    // Searchable investor picker options (form + filter share the list).
+    const investorOptions: ComboboxOption[] = investors.map((inv) => ({
+        value: String(inv.id),
+        label: inv.name,
+        hint: inv.reference ?? undefined,
+    }));
+
     return (
         <AuthenticatedLayout title="Investment Transactions">
             <Head title="Investment Transactions" />
@@ -128,7 +136,7 @@ export default function InvestmentsIndex({ transactions, investors, filters, can
                     </div>
                     <div>
                         <h1 className="font-display text-2xl font-bold tracking-tight">Investment Transactions</h1>
-                        <p className="text-sm text-muted">Record capital additions and withdrawals</p>
+                        <p className="text-sm text-muted">Record capital additions and returns</p>
                     </div>
                 </div>
 
@@ -138,23 +146,22 @@ export default function InvestmentsIndex({ transactions, investors, filters, can
                         <Card>
                             <CardHeader>
                                 <CardTitle>New Transaction</CardTitle>
-                                <CardDescription>Record an add or withdraw</CardDescription>
+                                <CardDescription>Record an invest or return</CardDescription>
                             </CardHeader>
                             <CardContent>
                                 <form onSubmit={handleSubmit} className="space-y-4">
-                                    {/* Investor selector */}
+                                    {/* Investor selector — searchable combobox (long investor lists) */}
                                     <div className="space-y-2">
                                         <Label htmlFor="investor_id">Investor *</Label>
-                                        <Select value={data.investor_id} onValueChange={(v) => setData("investor_id", v)}>
-                                            <SelectTrigger><SelectValue placeholder="Select investor…" /></SelectTrigger>
-                                            <SelectContent>
-                                                {investors.map((inv) => (
-                                                    <SelectItem key={inv.id} value={String(inv.id)}>
-                                                        {inv.name}{inv.reference ? ` (${inv.reference})` : ""}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
+                                        <Combobox
+                                            id="investor_id"
+                                            options={investorOptions}
+                                            value={data.investor_id}
+                                            onChange={(v) => setData("investor_id", v)}
+                                            placeholder="Search and select investor…"
+                                            searchPlaceholder="Search by name or reference…"
+                                            emptyText="No investor matches your search."
+                                        />
                                         {errors.investor_id && <p className="text-xs text-danger">{errors.investor_id}</p>}
                                     </div>
 
@@ -197,7 +204,7 @@ export default function InvestmentsIndex({ transactions, investors, filters, can
                                                         : "border-border hover:border-success/40",
                                                 )}
                                             >
-                                                <ArrowUpCircle className="size-4" /> Add
+                                                <ArrowUpCircle className="size-4" /> Invest
                                             </button>
                                             <button
                                                 type="button"
@@ -209,7 +216,7 @@ export default function InvestmentsIndex({ transactions, investors, filters, can
                                                         : "border-border hover:border-danger/40",
                                                 )}
                                             >
-                                                <ArrowDownCircle className="size-4" /> Withdraw
+                                                <ArrowDownCircle className="size-4" /> Return
                                             </button>
                                         </div>
                                         {errors.type && <p className="text-xs text-danger">{errors.type}</p>}
@@ -232,30 +239,27 @@ export default function InvestmentsIndex({ transactions, investors, filters, can
                                         {errors.amount && <p className="text-xs text-danger">{errors.amount}</p>}
                                     </div>
 
-                                    {/* Transaction month + date */}
+                                    {/* Transaction month (month/year dropdown) + date (calendar) */}
                                     <div className="grid grid-cols-2 gap-3">
                                         <div className="space-y-2">
                                             <Label htmlFor="transaction_month">Month *</Label>
-                                            <Input
+                                            <MonthPicker
                                                 id="transaction_month"
-                                                type="date"
                                                 value={data.transaction_month}
-                                                onChange={(e) => setData("transaction_month", e.target.value)}
-                                                className="font-num"
+                                                onChange={(v) => setData("transaction_month", v)}
                                             />
+                                            {errors.transaction_month && <p className="text-xs text-danger">{errors.transaction_month}</p>}
                                         </div>
                                         <div className="space-y-2">
                                             <Label htmlFor="transaction_date">Date *</Label>
-                                            <Input
+                                            <DatePicker
                                                 id="transaction_date"
-                                                type="date"
                                                 value={data.transaction_date}
-                                                onChange={(e) => setData("transaction_date", e.target.value)}
-                                                className="font-num"
+                                                onChange={(v) => setData("transaction_date", v)}
                                             />
+                                            {errors.transaction_date && <p className="text-xs text-danger">{errors.transaction_date}</p>}
                                         </div>
                                     </div>
-                                    {errors.transaction_date && <p className="text-xs text-danger">{errors.transaction_date}</p>}
 
                                     {/* Backdate warning */}
                                     {!canBackdate && (
@@ -288,7 +292,7 @@ export default function InvestmentsIndex({ transactions, investors, filters, can
                                         ) : (
                                             <>
                                                 {data.type === "add" ? <ArrowUpCircle className="size-4" /> : <ArrowDownCircle className="size-4" />}
-                                                Record {data.type === "add" ? "Add" : "Withdraw"}
+                                                Record {data.type === "add" ? "Invest" : "Return"}
                                             </>
                                         )}
                                     </Button>
@@ -305,15 +309,16 @@ export default function InvestmentsIndex({ transactions, investors, filters, can
                                 <div className="flex flex-col sm:flex-row gap-3">
                                     <div className="flex-1 space-y-1.5">
                                         <Label>Filter by Investor</Label>
-                                        <Select value={filterInvestor} onValueChange={setFilterInvestor}>
-                                            <SelectTrigger><SelectValue placeholder="All investors" /></SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="all">All investors</SelectItem>
-                                                {investors.map((inv) => (
-                                                    <SelectItem key={inv.id} value={String(inv.id)}>{inv.name}</SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
+                                        <Combobox
+                                            options={investorOptions}
+                                            value={filterInvestor === "all" ? "" : filterInvestor}
+                                            onChange={(v) => setFilterInvestor(v || "all")}
+                                            placeholder="All investors"
+                                            searchPlaceholder="Search by name or reference…"
+                                            emptyText="No investor matches your search."
+                                            clearable
+                                            clearLabel="All investors"
+                                        />
                                     </div>
                                     <div className="w-full sm:w-48 space-y-1.5">
                                         <Label>Type</Label>
@@ -321,8 +326,8 @@ export default function InvestmentsIndex({ transactions, investors, filters, can
                                             <SelectTrigger><SelectValue placeholder="All types" /></SelectTrigger>
                                             <SelectContent>
                                                 <SelectItem value="all">All types</SelectItem>
-                                                <SelectItem value="add">Add only</SelectItem>
-                                                <SelectItem value="withdraw">Withdraw only</SelectItem>
+                                                <SelectItem value="add">Invest only</SelectItem>
+                                                <SelectItem value="withdraw">Return only</SelectItem>
                                             </SelectContent>
                                         </Select>
                                     </div>
@@ -374,9 +379,9 @@ export default function InvestmentsIndex({ transactions, investors, filters, can
                                                         </TableCell>
                                                         <TableCell>
                                                             {tx.type === "add" ? (
-                                                                <Badge variant="success"><ArrowUpCircle className="size-3" /> Add</Badge>
+                                                                <Badge variant="success"><ArrowUpCircle className="size-3" /> Invest</Badge>
                                                             ) : (
-                                                                <Badge variant="danger"><ArrowDownCircle className="size-3" /> Withdraw</Badge>
+                                                                <Badge variant="danger"><ArrowDownCircle className="size-3" /> Return</Badge>
                                                             )}
                                                         </TableCell>
                                                         <TableCell className={cn(

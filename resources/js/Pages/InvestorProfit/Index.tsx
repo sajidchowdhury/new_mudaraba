@@ -154,7 +154,7 @@ export default function InvestorProfitIndex({ month, monthLabel, grid, totals, r
                                 The M/Y needs to enter sector profits and finalize the month to distribute the profit.
                                 Visit the sector profit page to get started.
                             </p>
-                            <Link href={route("profit.sector.index")} className="inline-block mt-4">
+                            <Link href={route("profit.sector.index", { month })} className="inline-block mt-4">
                                 <Button><TrendingUp className="size-4" /> Go to Sector Profit of Month</Button>
                             </Link>
                         </CardContent>

@@ -16,7 +16,7 @@ class UpdateSectorRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'min:3', 'max:100'],
             'mobile' => ['nullable', 'string', 'max:20'],
-            'address' => ['nullable', 'string', 'max:500'],
+            'address' => ['required', 'string', 'max:500'],
             'status' => ['required', 'in:active,inactive,closed'],
         ];
     }

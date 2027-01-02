@@ -93,14 +93,17 @@ export function SectorForm({ mode, sectorId, data, setData, submit, processing, 
                             />
                         </div>
                         <div className="space-y-2 sm:col-span-2">
-                            <Label htmlFor="address">Address</Label>
+                            <Label htmlFor="address">Address *</Label>
                             <Textarea
                                 id="address"
                                 value={data.address}
                                 onChange={(e) => setData("address", e.target.value)}
-                                placeholder="Optional address notes…"
+                                placeholder="Sector's address…"
                                 rows={2}
+                                required
+                                aria-invalid={!!fieldError("address")}
                             />
+                            {fieldError("address") && <p className="text-xs text-danger">{fieldError("address")}</p>}
                         </div>
                     </CardContent>
                 </Card>

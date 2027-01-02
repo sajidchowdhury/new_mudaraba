@@ -4,7 +4,7 @@ import { route } from "ziggy-js";
 import { AuthenticatedLayout } from "@/Components/layout";
 import {
     Card, CardContent, CardDescription, CardHeader, CardTitle,
-    Button, Badge, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+    Button, Badge, Input, Label, Combobox, type ComboboxOption,
 } from "@/Components/ui";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/Components/ui";
 import {
@@ -48,6 +48,9 @@ interface Props {
     summary: Summary;
 }
 
+/** Today (YYYY-MM-DD) — the default for the date range on a fresh visit. */
+const TODAY = new Date().toISOString().slice(0, 10);
+
 const typeBadge = (type: string, subtype: string) => {
     if (type === "capital") return subtype === "add"
         ? <Badge variant="success"><ArrowUpCircle className="size-3" /> Add</Badge>
@@ -60,8 +63,15 @@ const typeBadge = (type: string, subtype: string) => {
 
 export default function SectorLedger({ sectors, selectedId, sector, ledger, filters, summary }: Props) {
     const [selectedSector, setSelectedSector] = useState(selectedId ? String(selectedId) : "");
-    const [dateFrom, setDateFrom] = useState(filters.date_from ?? "");
-    const [dateTo, setDateTo] = useState(filters.date_to ?? "");
+    // Date range defaults to today on a fresh visit; a prior Generate keeps its own values.
+    const [dateFrom, setDateFrom] = useState(filters.date_from ?? TODAY);
+    const [dateTo, setDateTo] = useState(filters.date_to ?? TODAY);
+
+    // Searchable sector picker — same component as the other report pages.
+    const sectorOptions: ComboboxOption[] = sectors.map((sec) => ({
+        value: String(sec.id),
+        label: sec.name,
+    }));
 
     const applyFilters = () => {
         const params: Record<string, string> = {};
@@ -93,14 +103,16 @@ export default function SectorLedger({ sectors, selectedId, sector, ledger, filt
                         <div className="grid sm:grid-cols-4 gap-3">
                             <div className="space-y-1.5">
                                 <Label>Sector</Label>
-                                <Select value={selectedSector} onValueChange={setSelectedSector}>
-                                    <SelectTrigger><SelectValue placeholder="Select sector…" /></SelectTrigger>
-                                    <SelectContent>
-                                        {sectors.map((sec) => (
-                                            <SelectItem key={sec.id} value={String(sec.id)}>{sec.name}</SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                <Combobox
+                                    options={sectorOptions}
+                                    value={selectedSector}
+                                    onChange={setSelectedSector}
+                                    placeholder="Search and select sector…"
+                                    searchPlaceholder="Search by name…"
+                                    emptyText="No sector matches your search."
+                                    clearable
+                                    clearLabel="All sectors"
+                                />
                             </div>
                             <div className="space-y-1.5">
                                 <Label>From Date</Label>

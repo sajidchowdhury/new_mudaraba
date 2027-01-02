@@ -16,7 +16,7 @@ class StoreSectorRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'min:3', 'max:100'],
             'mobile' => ['nullable', 'string', 'max:20'],
-            'address' => ['nullable', 'string', 'max:500'],
+            'address' => ['required', 'string', 'max:500'],
             'status' => ['required', 'in:active,inactive,closed'],
         ];
     }
@@ -26,6 +26,7 @@ class StoreSectorRequest extends FormRequest
         return [
             'name.required' => 'Sector name is required.',
             'name.min' => 'Name must be at least 3 characters.',
+            'address.required' => 'Sector address is required.',
             'status.in' => 'Status must be active, inactive, or closed.',
         ];
     }

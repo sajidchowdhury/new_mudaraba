@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm } from "@inertiajs/react";
+import { Head, Link, router } from "@inertiajs/react";
 import { useState } from "react";
 import { route } from "ziggy-js";
 import { AuthenticatedLayout } from "@/Components/layout";
@@ -41,6 +41,8 @@ interface PaginatedTransactions {
 interface SectorOption {
     id: number;
     name: string;
+    /** Current sector balance from the cumulative due ledger. */
+    balance: number;
 }
 
 interface Props {
@@ -53,22 +55,47 @@ export default function SectorInvestmentsIndex({ transactions, sectors, filters 
     const [sectorFilter, setSectorFilter] = useState(filters.sector_id || "all");
     const [typeFilter, setTypeFilter] = useState(filters.type || "all");
 
-    // ── Add/Withdraw form ──────────────────────────────────────────────
-    const { data, setData, post, processing, reset } = useForm({
-        sector_id: "",
-        amount: "",
-        type: "add",
-        transaction_date: new Date().toISOString().slice(0, 10),
-        remarks: "",
-    });
+    // ── Multi-sector Add/Withdraw form (same interaction pattern as the
+    //    Sector Profit grid: one row per sector, shared date/remarks, one save) ──
+    const [type, setType] = useState<"add" | "withdraw">("add");
+    const [transactionDate, setTransactionDate] = useState(new Date().toISOString().slice(0, 10));
+    const [remarks, setRemarks] = useState("");
+    const [amounts, setAmounts] = useState<Record<number, string>>({});
+    const [processing, setProcessing] = useState(false);
+
+    // Rows with a filled amount (> 0) — only these are submitted.
+    const filledRows = sectors
+        .map((sector) => ({ sector, amount: parseFloat(amounts[sector.id] ?? "") || 0 }))
+        .filter((row) => row.amount > 0);
+    const totalAmount = filledRows.reduce((sum, row) => sum + row.amount, 0);
+
+    const setAmount = (sectorId: number, value: string) => {
+        setAmounts((prev) => ({ ...prev, [sectorId]: value }));
+    };
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        post(route("sector-investments.store"), {
+        if (filledRows.length === 0) return;
+        setProcessing(true);
+        router.post(route("sector-investments.store"), {
+            type,
+            transaction_date: transactionDate,
+            remarks,
+            items: filledRows.map((row) => ({
+                sector_id: row.sector.id,
+                amount: row.amount,
+            })),
+        }, {
             preserveScroll: true,
+            onFinish: () => setProcessing(false),
             onSuccess: () => {
-                toast.success("Sector investment recorded successfully");
-                reset("amount", "remarks");
+                toast.success(
+                    type === "add"
+                        ? `${formatBDT(totalAmount)} allocated to ${filledRows.length} sector${filledRows.length === 1 ? "" : "s"}`
+                        : `${formatBDT(totalAmount)} withdrawn from ${filledRows.length} sector${filledRows.length === 1 ? "" : "s"}`,
+                );
+                setAmounts({});
+                setRemarks("");
             },
             onError: () => toast.error("Failed to record sector investment"),
         });
@@ -107,85 +134,157 @@ export default function SectorInvestmentsIndex({ transactions, sectors, filters 
                     </div>
                 </div>
 
-                {/* Add/Withdraw form */}
+                {/* Multi-sector Add/Withdraw form */}
                 <Card>
                     <CardHeader>
                         <CardTitle>New Allocation / Withdrawal</CardTitle>
-                        <CardDescription>Assign funds from the M/Y pool to a sector, or withdraw capital back.</CardDescription>
+                        <CardDescription>
+                            Fill an amount on one or MANY sectors — every filled row is applied in a
+                            single transaction with the shared date and remarks below.
+                        </CardDescription>
                     </CardHeader>
                     <CardContent>
-                        <form onSubmit={handleSubmit} className="grid sm:grid-cols-2 lg:grid-cols-5 gap-4">
-                            <div className="space-y-2">
-                                <Label htmlFor="sector_id">Sector</Label>
-                                <Select
-                                    value={data.sector_id}
-                                    onValueChange={(v) => setData("sector_id", v)}
-                                >
-                                    <SelectTrigger id="sector_id">
-                                        <SelectValue placeholder="Select sector" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {sectors.map((s) => (
-                                            <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                        <form onSubmit={handleSubmit} className="space-y-4">
+                            {/* Shared fields: action + date + remarks */}
+                            <div className="grid sm:grid-cols-3 gap-4">
+                                <div className="space-y-2">
+                                    <Label>Action *</Label>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setType("add")}
+                                            className={cn(
+                                                "flex items-center justify-center gap-2 p-2.5 rounded-lg border-2 text-sm font-medium transition-all",
+                                                type === "add"
+                                                    ? "border-success bg-success-soft text-success"
+                                                    : "border-border hover:border-success/40",
+                                            )}
+                                        >
+                                            <ArrowUpCircle className="size-4" /> Add (Allocate)
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setType("withdraw")}
+                                            className={cn(
+                                                "flex items-center justify-center gap-2 p-2.5 rounded-lg border-2 text-sm font-medium transition-all",
+                                                type === "withdraw"
+                                                    ? "border-danger bg-danger-soft text-danger"
+                                                    : "border-border hover:border-danger/40",
+                                            )}
+                                        >
+                                            <ArrowDownCircle className="size-4" /> Withdraw
+                                        </button>
+                                    </div>
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="transaction_date">Date *</Label>
+                                    <Input
+                                        id="transaction_date"
+                                        type="date"
+                                        value={transactionDate}
+                                        onChange={(e) => setTransactionDate(e.target.value)}
+                                        className="font-num"
+                                        required
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="remarks">Remarks</Label>
+                                    <Input
+                                        id="remarks"
+                                        type="text"
+                                        placeholder="e.g. January allocation"
+                                        value={remarks}
+                                        onChange={(e) => setRemarks(e.target.value)}
+                                    />
+                                </div>
                             </div>
-                            <div className="space-y-2">
-                                <Label htmlFor="type">Action</Label>
-                                <Select
-                                    value={data.type}
-                                    onValueChange={(v) => setData("type", v)}
-                                >
-                                    <SelectTrigger id="type">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="add">Add (Allocate)</SelectItem>
-                                        <SelectItem value="withdraw">Withdraw</SelectItem>
-                                    </SelectContent>
-                                </Select>
+
+                            {/* Per-sector grid — the Sector Profit entry pattern */}
+                            <div className="rounded-lg border border-border overflow-x-auto">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead className="w-10 text-center">Sl</TableHead>
+                                            <TableHead>Sector</TableHead>
+                                            <TableHead className="text-right">Current Balance</TableHead>
+                                            <TableHead className="text-right min-w-[130px]">Amount (BDT)</TableHead>
+                                            <TableHead className="text-right">After Transaction</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {sectors.length === 0 ? (
+                                            <TableRow>
+                                                <TableCell colSpan={5} className="text-center py-8 text-muted">
+                                                    <AlertCircle className="size-8 mx-auto mb-2" />
+                                                    No active sectors. Create a sector first.
+                                                </TableCell>
+                                            </TableRow>
+                                        ) : (
+                                            sectors.map((s, index) => {
+                                                const amount = parseFloat(amounts[s.id] ?? "") || 0;
+                                                const after = amount > 0
+                                                    ? (type === "add" ? s.balance + amount : s.balance - amount)
+                                                    : null;
+                                                return (
+                                                    <TableRow key={s.id}>
+                                                        <TableCell className="text-center font-num text-muted">{index + 1}</TableCell>
+                                                        <TableCell className="font-medium">{s.name}</TableCell>
+                                                        <TableCell className="text-right font-num">{formatBDT(s.balance)}</TableCell>
+                                                        <TableCell className="p-2">
+                                                            <Input
+                                                                type="number"
+                                                                step="0.01"
+                                                                min="0"
+                                                                value={amounts[s.id] ?? ""}
+                                                                onChange={(e) => setAmount(s.id, e.target.value)}
+                                                                placeholder="0"
+                                                                className="text-right font-num border-0 focus-visible:ring-2 focus-visible:ring-primary h-9"
+                                                                aria-label={`Amount for ${s.name}`}
+                                                            />
+                                                        </TableCell>
+                                                        <TableCell className={cn(
+                                                            "text-right font-num font-medium",
+                                                            after === null
+                                                                ? "text-muted"
+                                                                : after >= 0 ? "text-success" : "text-danger",
+                                                        )}>
+                                                            {after === null ? "—" : formatBDT(after)}
+                                                        </TableCell>
+                                                    </TableRow>
+                                                );
+                                            })
+                                        )}
+                                    </TableBody>
+                                </Table>
                             </div>
-                            <div className="space-y-2">
-                                <Label htmlFor="amount">Amount (BDT)</Label>
-                                <Input
-                                    id="amount"
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
-                                    placeholder="0.00"
-                                    value={data.amount}
-                                    onChange={(e) => setData("amount", e.target.value)}
-                                    className="font-num text-right"
-                                    required
-                                />
-                            </div>
-                            <div className="space-y-2">
-                                <Label htmlFor="transaction_date">Date</Label>
-                                <Input
-                                    id="transaction_date"
-                                    type="date"
-                                    value={data.transaction_date}
-                                    onChange={(e) => setData("transaction_date", e.target.value)}
-                                    required
-                                />
-                            </div>
-                            <div className="space-y-2">
-                                <Label htmlFor="remarks">Remarks</Label>
-                                <Input
-                                    id="remarks"
-                                    type="text"
-                                    placeholder="e.g. January allocation"
-                                    value={data.remarks}
-                                    onChange={(e) => setData("remarks", e.target.value)}
-                                />
-                            </div>
-                            <div className="sm:col-span-2 lg:col-span-5 flex justify-end">
-                                <Button type="submit" disabled={processing || !data.sector_id || !data.amount}>
-                                    {data.type === "add" ? (
-                                        <><ArrowUpCircle className="size-4" /> Allocate to Sector</>
+
+                            {/* Footer: batch summary + submit */}
+                            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                <p className="text-sm text-muted">
+                                    {filledRows.length === 0
+                                        ? "Fill an amount on one or more sectors above."
+                                        : <>
+                                            <span className="font-medium text-foreground">{filledRows.length}</span>
+                                            {" sector" + (filledRows.length === 1 ? "" : "s") + " selected · "}
+                                            <span className="font-num font-semibold text-foreground">{formatBDT(totalAmount)}</span>
+                                        </>}
+                                </p>
+                                <Button type="submit" disabled={processing || filledRows.length === 0}>
+                                    {processing ? (
+                                        <>
+                                            <span className="size-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                                            Recording…
+                                        </>
+                                    ) : type === "add" ? (
+                                        <>
+                                            <ArrowUpCircle className="size-4" />
+                                            Allocate to {filledRows.length === 1 ? "Sector" : `${filledRows.length} Sectors`}
+                                        </>
                                     ) : (
-                                        <><ArrowDownCircle className="size-4" /> Withdraw from Sector</>
+                                        <>
+                                            <ArrowDownCircle className="size-4" />
+                                            Withdraw from {filledRows.length === 1 ? "Sector" : `${filledRows.length} Sectors`}
+                                        </>
                                     )}
                                 </Button>
                             </div>

@@ -5,6 +5,9 @@ export { Textarea } from "./Textarea";
 export { Checkbox } from "./Checkbox";
 export { Switch } from "./Switch";
 export { Select, SelectGroup, SelectValue, SelectTrigger, SelectContent, SelectItem, SelectLabel, SelectSeparator } from "./Select";
+export { Combobox, type ComboboxOption } from "./Combobox";
+export { MonthPicker } from "./MonthPicker";
+export { DatePicker } from "./DatePicker";
 
 // Layout & display
 export { Button, buttonVariants, type ButtonProps } from "./Button";

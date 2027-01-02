@@ -15,7 +15,7 @@ class UpdateDirectorRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'min:3', 'max:100'],
-            'mobile' => ['nullable', 'string', 'max:20'],
+            'mobile' => ['required', 'string', 'max:20'],
             'address' => ['nullable', 'string', 'max:500'],
             'is_my' => ['boolean'],
         ];

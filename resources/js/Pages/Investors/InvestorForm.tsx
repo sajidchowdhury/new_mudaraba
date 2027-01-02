@@ -152,14 +152,17 @@ export function InvestorForm({ mode, investorId, investorCode, nextCode, data, s
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="mobile">Mobile</Label>
+                            <Label htmlFor="mobile">Mobile *</Label>
                             <Input
                                 id="mobile"
                                 value={data.mobile}
                                 onChange={(e) => setData("mobile", e.target.value)}
                                 placeholder="01XXXXXXXXX"
                                 className="font-num"
+                                required
+                                aria-invalid={!!fieldError("mobile")}
                             />
+                            {fieldError("mobile") && <p className="text-xs text-danger">{fieldError("mobile")}</p>}
                         </div>
                         <div className="space-y-2 sm:col-span-2">
                             <Label htmlFor="address">Address</Label>

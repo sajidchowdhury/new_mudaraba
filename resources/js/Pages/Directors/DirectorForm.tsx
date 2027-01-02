@@ -78,14 +78,17 @@ export function DirectorForm({ mode, directorId, data, setData, submit, processi
                             {fieldError("name") && <p className="text-xs text-danger">{fieldError("name")}</p>}
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="mobile">Mobile</Label>
+                            <Label htmlFor="mobile">Mobile *</Label>
                             <Input
                                 id="mobile"
                                 value={data.mobile}
                                 onChange={(e) => setData("mobile", e.target.value)}
                                 placeholder="01XXXXXXXXX"
                                 className="font-num"
+                                required
+                                aria-invalid={!!fieldError("mobile")}
                             />
+                            {fieldError("mobile") && <p className="text-xs text-danger">{fieldError("mobile")}</p>}
                         </div>
                         <div className="space-y-2 sm:col-span-2">
                             <Label htmlFor="address">Address</Label>

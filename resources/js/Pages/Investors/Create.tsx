@@ -14,7 +14,8 @@ export default function InvestorCreate({ nextCode }: Props) {
         reference: "",
         mobile: "",
         address: "",
-        deed_ratio: "100",
+        // Default deed tier: 1% — the minimum margin; drag or quick-pick for higher tiers.
+        deed_ratio: "1",
         start_profit_month: "",
         end_profit_month: "",
         status: "active",

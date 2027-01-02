@@ -4,7 +4,7 @@ import { route } from "ziggy-js";
 import { AuthenticatedLayout } from "@/Components/layout";
 import {
     Card, CardContent, CardDescription, CardHeader, CardTitle,
-    Button, Badge, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+    Button, Badge, Input, Label, Combobox, type ComboboxOption,
 } from "@/Components/ui";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/Components/ui";
 import { ScrollText, Search, Download, ReceiptText } from "lucide-react";
@@ -47,10 +47,21 @@ interface Props {
     summary: Summary;
 }
 
+/** Today (YYYY-MM-DD) — the default for the date range on a fresh visit. */
+const TODAY = new Date().toISOString().slice(0, 10);
+
 export default function InvestorLedger({ investors, selectedId, investor, ledger, filters, summary }: Props) {
     const [selectedInvestor, setSelectedInvestor] = useState(selectedId ? String(selectedId) : "");
-    const [dateFrom, setDateFrom] = useState(filters.date_from ?? "");
-    const [dateTo, setDateTo] = useState(filters.date_to ?? "");
+    // Date range defaults to today on a fresh visit; a prior Generate keeps its own values.
+    const [dateFrom, setDateFrom] = useState(filters.date_from ?? TODAY);
+    const [dateTo, setDateTo] = useState(filters.date_to ?? TODAY);
+
+    // Searchable investor picker — same component as the Investments page.
+    const investorOptions: ComboboxOption[] = investors.map((inv) => ({
+        value: String(inv.id),
+        label: inv.name,
+        hint: `Deed ${inv.deed_ratio}%`,
+    }));
 
     const applyFilters = () => {
         const params: Record<string, string> = {};
@@ -82,16 +93,16 @@ export default function InvestorLedger({ investors, selectedId, investor, ledger
                         <div className="grid sm:grid-cols-4 gap-3">
                             <div className="space-y-1.5">
                                 <Label>Investor</Label>
-                                <Select value={selectedInvestor} onValueChange={setSelectedInvestor}>
-                                    <SelectTrigger><SelectValue placeholder="Select investor…" /></SelectTrigger>
-                                    <SelectContent>
-                                        {investors.map((inv) => (
-                                            <SelectItem key={inv.id} value={String(inv.id)}>
-                                                {inv.name} (Deed {inv.deed_ratio}%)
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                <Combobox
+                                    options={investorOptions}
+                                    value={selectedInvestor}
+                                    onChange={setSelectedInvestor}
+                                    placeholder="Search and select investor…"
+                                    searchPlaceholder="Search by name or deed tier…"
+                                    emptyText="No investor matches your search."
+                                    clearable
+                                    clearLabel="All investors"
+                                />
                             </div>
                             <div className="space-y-1.5">
                                 <Label>From Month</Label>

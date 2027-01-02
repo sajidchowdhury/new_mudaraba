@@ -81,7 +81,7 @@ class InvestmentTransactionController extends Controller
         );
 
         $investorName = $transaction->investor?->name ?? 'Unknown';
-        $typeLabel = $transaction->type->value === 'add' ? 'added to' : 'withdrawn from';
+        $typeLabel = $transaction->type->value === 'add' ? 'added to' : 'returned from';
 
         return redirect()
             ->back()

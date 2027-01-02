@@ -88,6 +88,7 @@ it('auto-assigns the next free ID when none is given', function () {
 
     $this->post(route('investors.store'), [
         'name' => 'Auto Coded Investor',
+        'mobile' => '01712345678',
         'deed_ratio' => 100,
         'status' => 'active',
     ])->assertRedirect();
@@ -101,6 +102,7 @@ it('accepts a custom investor ID supplied by the user', function () {
     $this->post(route('investors.store'), [
         'investor_code' => 'i7',
         'name' => 'Custom Coded Investor',
+        'mobile' => '01812345678',
         'deed_ratio' => 100,
         'status' => 'active',
     ])->assertRedirect();

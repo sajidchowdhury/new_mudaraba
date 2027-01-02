@@ -15,7 +15,7 @@ class StoreDirectorRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'min:3', 'max:100'],
-            'mobile' => ['nullable', 'string', 'max:20'],
+            'mobile' => ['required', 'string', 'max:20'],
             'address' => ['nullable', 'string', 'max:500'],
             'is_my' => ['boolean'],
         ];
@@ -26,6 +26,7 @@ class StoreDirectorRequest extends FormRequest
         return [
             'name.required' => 'Director name is required.',
             'name.min' => 'Name must be at least 3 characters.',
+            'mobile.required' => 'Mobile number is required.',
         ];
     }
 }

@@ -6,6 +6,8 @@ use App\Models\Sector;
 use App\Models\SectorInvestment;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -35,9 +37,10 @@ class SectorInvestmentController extends Controller
 
         $transactions = $query->paginate(20)->withQueryString();
 
-        // Get all active sectors for the dropdown
+        // Get all active sectors for the grid + their current due balance
         $sectors = Sector::orderBy('name')
             ->where('status', 'active')
+            ->with('dueLedger')
             ->get(['id', 'name']);
 
         return Inertia::render('SectorInvestments/Index', [
@@ -55,45 +58,105 @@ class SectorInvestmentController extends Controller
             'sectors' => $sectors->map(fn (Sector $s) => [
                 'id' => $s->id,
                 'name' => $s->name,
+                'balance' => (float) ($s->dueLedger?->due ?? 0),
             ]),
             'filters' => $request->only(['sector_id', 'type']),
         ]);
     }
 
     /**
-     * Store a new sector investment (add money to / withdraw from a sector).
+     * Store sector investments for one or MANY sectors in one submission.
      *
-     * Updates the sector's due ledger via the DueManager trait.
-     * The flow: money comes from investors → M/Y assigns it to sectors.
+     * Payload shapes (both accepted — the second is the new multi-sector grid):
+     *   a) legacy single-sector: { sector_id, amount, type, transaction_date, remarks }
+     *   b) multi-sector batch:   { items: [{ sector_id, amount }, …],
+     *                             type, transaction_date, remarks }
+     *
+     * Every sector in the batch gets its own SectorInvestment row + its own
+     * due-ledger update (identical accounting to the legacy single flow —
+     * no formulas changed), all inside ONE database transaction so a failure
+     * anywhere rolls the whole submission back. Rows share a batch_uuid so the
+     * group stays identifiable later.
      */
     public function store(Request $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'sector_id' => ['required', 'exists:sectors,id'],
-            'amount' => ['required', 'numeric', 'min:0.01'],
+        $base = [
             'type' => ['required', Rule::in(['add', 'withdraw'])],
             'transaction_date' => ['required', 'date'],
             'remarks' => ['nullable', 'string', 'max:500'],
-        ]);
+        ];
 
-        $validated['created_by'] = $request->user()->id;
+        $itemsRules = [
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.sector_id' => ['required', 'integer', 'exists:sectors,id', 'distinct'],
+            'items.*.amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99'],
+        ];
 
-        $investment = SectorInvestment::create($validated);
+        if ($request->has('items')) {
+            // Multi-sector batch — 'distinct' rejects duplicate sector rows so
+            // the same sector can never be double-debited in one submission.
+            $validated = $request->validate(array_merge($base, $itemsRules));
+            $items = $validated['items'];
+        } else {
+            // Legacy single-sector payload — normalized into a one-row batch.
+            $validated = $request->validate(array_merge($base, [
+                'sector_id' => ['required', 'integer', 'exists:sectors,id'],
+                'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99'],
+            ]));
+            $items = [[
+                'sector_id' => (int) $validated['sector_id'],
+                'amount' => $validated['amount'],
+            ]];
+        }
 
-        // Update the sector's due ledger via DueManager.
-        // Add → +amount, Withdraw → -amount (via signedAmount()).
-        $investment->updateDue(
-            $investment->sector_id,
-            $investment->signedAmount(),
-            $investment->transaction_date->format('Y-m-d'),
-        );
+        $userId = $request->user()->id;
+        $type = $validated['type'];
+        $date = $validated['transaction_date'];
+        $remarks = $validated['remarks'] ?? null;
+        $batchUuid = (string) Str::uuid();
 
-        $sectorName = $investment->sector?->name ?? 'Unknown';
-        $typeLabel = $investment->type->value === 'add' ? 'allocated to' : 'withdrawn from';
+        [$investments, $total] = DB::transaction(function () use ($items, $type, $date, $remarks, $userId, $batchUuid) {
+            $investments = [];
+            $total = 0.0;
+
+            foreach ($items as $item) {
+                $investment = SectorInvestment::create([
+                    'sector_id' => $item['sector_id'],
+                    'amount' => $item['amount'],
+                    'type' => $type,
+                    'transaction_date' => $date,
+                    'remarks' => $remarks,
+                    'batch_uuid' => $batchUuid,
+                    'created_by' => $userId,
+                ]);
+
+                // Update the sector's due ledger via DueManager.
+                // Add → +amount, Withdraw → -amount (via signedAmount()).
+                $investment->updateDue(
+                    $investment->sector_id,
+                    $investment->signedAmount(),
+                    $investment->transaction_date->format('Y-m-d'),
+                );
+
+                $investments[] = $investment;
+                $total += (float) $investment->amount;
+            }
+
+            return [$investments, $total];
+        });
+
+        $sectorNames = collect($investments)
+            ->map(fn (SectorInvestment $i) => $i->sector?->name ?? '—')
+            ->implode(', ');
+        $typeLabel = $type === 'add' ? 'allocated to' : 'withdrawn from';
+
+        $summary = count($investments) === 1
+            ? "{$sectorNames}"
+            : sprintf('%d sectors (%s)', count($investments), $sectorNames);
 
         return redirect()
             ->back()
-            ->with('success', "৳".number_format($investment->amount, 2)." {$typeLabel} {$sectorName}.");
+            ->with('success', "৳".number_format($total, 2)." {$typeLabel} {$summary}.");
     }
 
     /**
